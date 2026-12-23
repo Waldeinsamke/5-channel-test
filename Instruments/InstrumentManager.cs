@@ -117,8 +117,8 @@ namespace 五通道自动测试.Instruments
             bool success = ToolingBoard.Open();
             if (success)
             {
-                // 打开串口成功后，自动设置衰减为0dbm
-                SendAttenuationCommand(0);
+                // 打开串口成功后，发送工装板初始化衰减指令序列
+                SendInitialAttenuationSequence();
             }
             return success;
         }
@@ -130,8 +130,46 @@ namespace 五通道自动测试.Instruments
         public void SetToolingBoard(ToolingBoardCommunicator toolingBoard)
         {
             ToolingBoard = toolingBoard;
-            // 设置工装板实例后，自动设置衰减为0dbm
+            // 设置工装板实例后，发送工装板初始化衰减指令序列
+            SendInitialAttenuationSequence();
+        }
+
+        /// <summary>
+        /// 发送工装板初始化衰减指令序列（打开/接管工装板串口时调用）
+        /// 步骤1：发送 EB 97 14 01 0F A6（衰减0）
+        /// 步骤2：间隔 100ms 后发送 EB 97 14 01 00 97（适配 A208 模块，衰减0db）
+        /// </summary>
+        private void SendInitialAttenuationSequence()
+        {
+            // 第一条指令：EB 97 14 01 0F A6（衰减0）
             SendAttenuationCommand(0);
+
+            // 两条指令之间留出间隔，确保工装板已处理完第一条
+            System.Threading.Thread.Sleep(100);
+
+            // 第二条指令：EB 97 14 01 00 97（适配 A208 模块，衰减0db）
+            SendA208AttenuationZeroCommand();
+        }
+
+        /// <summary>
+        /// 发送适配 A208 模块的衰减0db指令：EB 97 14 01 00 97
+        /// </summary>
+        /// <returns>是否发送成功</returns>
+        private bool SendA208AttenuationZeroCommand()
+        {
+            if (ToolingBoard == null)
+            {
+                Console.WriteLine("[ERROR] 工装板未连接，无法发送 A208 衰减0db指令");
+                return false;
+            }
+
+            // 协议帧：EB 97 14 01 00 97 —— 适配 A208 模块，衰减0db
+            byte[] command = new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x00, 0x97 };
+            string hexString = BitConverter.ToString(command).Replace("-", " ");
+            Console.WriteLine($"[INFO] 发送 A208 衰减0db指令 -> {hexString}");
+            bool result = ToolingBoard.SendFrame(command);
+            Console.WriteLine($"[INFO] 发送结果: {(result ? "成功" : "失败")}");
+            return result;
         }
         
         /// <summary>

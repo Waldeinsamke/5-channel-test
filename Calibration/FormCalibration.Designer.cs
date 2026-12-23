@@ -90,6 +90,7 @@ namespace 五通道自动测试.Calibration
             label1 = new Label();
             inLoss = new TextBox();
             chkRFOut = new CheckBox();
+            getTemp = new Button();
             gbChannels.SuspendLayout();
             gbParameters.SuspendLayout();
             menuStrip1.SuspendLayout();
@@ -870,12 +871,22 @@ namespace 五通道自动测试.Calibration
             chkRFOut.UseVisualStyleBackColor = true;
             chkRFOut.CheckedChanged += chkRFOut_CheckedChanged;
             // 
+            // getTemp
+            // 
+            getTemp.Location = new Point(697, 36);
+            getTemp.Name = "getTemp";
+            getTemp.Size = new Size(79, 29);
+            getTemp.TabIndex = 25;
+            getTemp.Text = "获取温度";
+            getTemp.UseVisualStyleBackColor = true;
+            // 
             // FormCalibration
             // 
             AutoScaleDimensions = new SizeF(9F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
             AutoSize = true;
             ClientSize = new Size(1157, 737);
+            Controls.Add(getTemp);
             Controls.Add(chkRFOut);
             Controls.Add(inLoss);
             Controls.Add(label1);
@@ -994,5 +1005,6 @@ namespace 五通道自动测试.Calibration
         private TextBox textBox1;
         private CheckBox chkRFOut;
         private TextBox inLoss;
+        private Button getTemp;
     }
 }

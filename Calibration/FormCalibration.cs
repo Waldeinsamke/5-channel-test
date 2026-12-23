@@ -681,9 +681,15 @@ namespace 五通道自动测试.Calibration
             // 绑定模式选择控件事件
             normal.CheckedChanged += Mode_CheckedChanged;
             antenna.CheckedChanged += Mode_CheckedChanged;
-            
+
             // 绑定模式选择下拉框事件
             modechance.SelectedIndexChanged += ModeChance_SelectedIndexChanged;
+
+            // A208适配：只有正常模式，禁用天线模式切换
+            antenna.Enabled = false;
+
+            // A208适配：恒为五通道，禁用CH5/CH8切换
+            modechance.Enabled = false;
 
             // 设置normal控件默认选中状态
             normal.Checked = true;
@@ -891,9 +897,11 @@ namespace 五通道自动测试.Calibration
         private void OnTemperatureUpdated(float temperature)
         {
             // 确保在UI线程中更新温度显示
+            // 使用BeginInvoke：温度为持续推送，若同步Invoke会阻塞串口接收线程
+            // 导致协议应答帧处理延迟
             if (this.InvokeRequired)
             {
-                this.Invoke(new Action<float>(OnTemperatureUpdated), temperature);
+                this.BeginInvoke(new Action<float>(OnTemperatureUpdated), temperature);
                 return;
             }
 
@@ -917,9 +925,11 @@ namespace 五通道自动测试.Calibration
         private void OnLogMessage(string message)
         {
             // 确保在UI线程中更新日志控件
+            // 使用BeginInvoke而非Invoke：接收线程正在等待应答，
+            // 若同步Invoke会与UI线程互锁导致读超时
             if (this.InvokeRequired)
             {
-                this.Invoke(new Action<string>(OnLogMessage), message);
+                this.BeginInvoke(new Action<string>(OnLogMessage), message);
                 return;
             }
 
@@ -1138,8 +1148,11 @@ namespace 五通道自动测试.Calibration
                 }
                 else if (radioButton == antenna)
                 {
-                    _currentMode = "antenna";
-                    await _instrumentManager.SendAntennaModeCommandsAsync();
+                    // A208适配：天线模式已禁用，若因代码路径误入则回退到正常模式
+                    LogMessage("A208仅支持正常模式，天线模式不可用");
+                    _currentMode = "normal";
+                    normal.Checked = true;
+                    return;
                 }
                 
                 // 更新 CalibrationUIUpdater 的模式状态
@@ -1158,32 +1171,33 @@ namespace 五通道自动测试.Calibration
         /// <summary>
         /// 模式选择下拉框事件处理程序
         /// 处理五通道(CH5)和八通道(CH8)模式切换
+        /// A208适配：恒为CH5，禁用CH8切换
         /// </summary>
         private void ModeChance_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (modechance.SelectedItem == null) return;
-            
+
             string selectedMode = modechance.SelectedItem.ToString();
-            
+
             if (selectedMode == "CH5")
             {
                 // 五通道模式：禁用通道6、7、8
                 jzchannel6.Enabled = false;
                 jzchannel7.Enabled = false;
                 jzchannel8.Enabled = false;
-                
+
                 // 如果当前选中的是通道6、7或8，则自动切换到通道1
                 if (jzchannel6.Checked || jzchannel7.Checked || jzchannel8.Checked)
                 {
                     jzchannel1.Checked = true;
                 }
-                
+
                 // 更新通道模式
                 _channelMode = "CH5";
-                
+
                 // 更新UI更新器的通道模式
                 _calibrationUIUpdater.SetChannelMode("CH5");
-                
+
                 // 重新创建验证服务实例
                 _verificationService = new VerificationService(
                     _instrumentManager,
@@ -1191,37 +1205,18 @@ namespace 五通道自动测试.Calibration
                     AddCalibrationResult,
                     LogMessage,
                     _channelMode);
-                
+
                 LogMessage("已切换到五通道模式(CH5)，通道6、7、8已禁用");
-                
+
                 // 重新计算地址
                 CalculateAddresses();
             }
             else if (selectedMode == "CH8")
             {
-                // 八通道模式：启用所有通道
-                jzchannel6.Enabled = true;
-                jzchannel7.Enabled = true;
-                jzchannel8.Enabled = true;
-                
-                // 更新通道模式
-                _channelMode = "CH8";
-                
-                // 更新UI更新器的通道模式
-                _calibrationUIUpdater.SetChannelMode("CH8");
-                
-                // 重新创建验证服务实例
-                _verificationService = new VerificationService(
-                    _instrumentManager,
-                    this,
-                    AddCalibrationResult,
-                    LogMessage,
-                    _channelMode);
-                
-                LogMessage("已切换到八通道模式(CH8)，所有通道已启用");
-                
-                // 重新计算地址
-                CalculateAddresses();
+                // A208适配：无八通道，若因代码路径误入则回退到CH5
+                LogMessage("A208恒为五通道，八通道模式不可用");
+                modechance.SelectedItem = "CH5";
+                return;
             }
         }
         
@@ -1281,12 +1276,7 @@ namespace 五通道自动测试.Calibration
 
                 try
                 {
-                    _temperatureSerialPortManager.StopTemperatureReport();
-                    System.Threading.Thread.Sleep(50);
-
-                    _temperatureSerialPortManager.EnterROMMode();
-                    System.Threading.Thread.Sleep(50);
-
+                    // A207B新协议无ROM模式/温度上报开关，直接读取
                     string currentMode = _calibrationUIUpdater.GetCurrentMode();
                     LogMessage($"当前模式: {currentMode}, 通道: {originalChannel}");
 
@@ -1321,23 +1311,12 @@ namespace 五通道自动测试.Calibration
 
                         ushort addrDacHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacHigh);
                         _temperatureSerialPortManager.ReadEEPROM(addrDacHigh);
-                        System.Threading.Thread.Sleep(50);
-
-                        if (currentMode != "antenna")
-                        {
-                            ushort addrDacLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacLow);
-                            _temperatureSerialPortManager.ReadEEPROM(addrDacLow);
-                            System.Threading.Thread.Sleep(50);
-                            totalReadCount++;
-                        }
 
                         ushort addrXndHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndHigh);
                         _temperatureSerialPortManager.ReadEEPROM(addrXndHigh);
-                        System.Threading.Thread.Sleep(50);
 
                         ushort addrXndLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndLow);
                         _temperatureSerialPortManager.ReadEEPROM(addrXndLow);
-                        System.Threading.Thread.Sleep(50);
 
                         totalReadCount += 3;
                     }
@@ -1354,16 +1333,6 @@ namespace 五通道自动测试.Calibration
                     _currentChannel = originalChannel;
                     _calibrationUIUpdater.SetCurrentChannel(originalChannel);
                     CalculateNormalAddresses();
-
-                    try
-                    {
-                        _temperatureSerialPortManager.ExitROMMode();
-                        System.Threading.Thread.Sleep(50);
-                        _temperatureSerialPortManager.ResumeTemperatureReport();
-                    }
-                    catch (System.Exception)
-                    {
-                    }
 
                     this.Invoke(new System.Action(() =>
                     {
@@ -1484,10 +1453,11 @@ namespace 五通道自动测试.Calibration
 
         /// <summary>
         /// read2按钮点击事件，读取txtCalDacLow对应的校准值
+        /// 注意：A208中DAClow已弃用，该功能停用
         /// </summary>
         private void read2_Click(object sender, EventArgs e)
         {
-            ReadCalibrationParameter(sender, txtCalDacLow, "DAClow");
+            LogMessage("DAClow在A208中已弃用，读取功能已停用");
         }
 
         /// <summary>
@@ -1508,6 +1478,7 @@ namespace 五通道自动测试.Calibration
 
         /// <summary>
         /// 通用校准参数写入方法
+        /// A207B 新协议流程：写正常模式地址 → 写36db地址 → MCU软复位 → 等待生效 → 读回校验
         /// </summary>
         /// <param name="sender">事件发送者</param>
         /// <param name="targetTextBox">目标文本框控件</param>
@@ -1516,24 +1487,54 @@ namespace 五通道自动测试.Calibration
         {
             try
             {
-                string hexValue = targetTextBox.Text.Trim();
-                if (byte.TryParse(hexValue, System.Globalization.NumberStyles.HexNumber, null, out byte value))
+                // DAClow 在A208中已弃用，不允许写入
+                if (targetTextBox == txtCalDacLow)
                 {
-                    ushort address = _calibrationUIUpdater.GetCurrentAddressForControl(targetTextBox);
-                    _temperatureSerialPortManager.WriteEEPROM(address, value);
-                    _temperatureSerialPortManager.ReadEEPROM(address);
-                    LogMessage($"写入{parameterName}校准值成功: 0x{value:X2}");
-                    
-                    // 仅在normal模式下同时写入36db模式地址
-                    if (_currentMode == "normal")
-                    {
-                        WriteDb36Address(targetTextBox, parameterName, value);
-                    }
+                    LogMessage($"写入{parameterName}失败 - DAClow在A208中已弃用");
+                    return;
                 }
-                else
+
+                string hexValue = targetTextBox.Text.Trim();
+                if (!byte.TryParse(hexValue, System.Globalization.NumberStyles.HexNumber, null, out byte value))
                 {
                     LogMessage($"写入{parameterName}失败 - 无效的16进制值");
+                    return;
                 }
+
+                ushort address = _calibrationUIUpdater.GetCurrentAddressForControl(targetTextBox);
+                if (address == 0)
+                {
+                    LogMessage($"写入{parameterName}失败 - 无法获取当前地址");
+                    return;
+                }
+
+                // 1. 写正常模式地址
+                if (!_temperatureSerialPortManager.WriteEEPROM(address, value))
+                {
+                    LogMessage($"写入{parameterName}校准值失败: 地址0x{address:X4}");
+                    return;
+                }
+
+                // 2. 仅在normal模式下同时写入36db模式地址
+                if (_currentMode == "normal")
+                {
+                    WriteDb36Address(targetTextBox, parameterName, value);
+                }
+
+                // 3. 软复位使新写入的校准值生效（直写EEPROM不更新MCU校准缓存）
+                if (!_temperatureSerialPortManager.SoftReset())
+                {
+                    LogMessage($"写入{parameterName}校准值后软复位失败");
+                    return;
+                }
+
+                // 4. 等待MCU重启完成
+                System.Threading.Thread.Sleep(500);
+
+                // 5. 读回校验
+                _temperatureSerialPortManager.ReadEEPROM(address);
+
+                LogMessage($"写入{parameterName}校准值成功: 0x{value:X2} (地址: 0x{address:X4})");
             }
             catch (Exception ex)
             {
@@ -1544,6 +1545,7 @@ namespace 五通道自动测试.Calibration
         /// <summary>
         /// 写入36db模式地址
         /// 在normal模式下，写入校准值时同时写入36db模式对应的地址
+        /// 注意：A208中DAClow已弃用，不再写入36db的DAClow地址
         /// </summary>
         /// <param name="targetTextBox">目标文本框控件</param>
         /// <param name="parameterName">参数名称</param>
@@ -1552,28 +1554,31 @@ namespace 五通道自动测试.Calibration
         {
             try
             {
+                // DAClow在A208中已弃用
+                if (targetTextBox == txtCalDacLow)
+                {
+                    return;
+                }
+
                 int addressIndex = 0;
-                
+
                 if (_channelMode == "CH5")
                 {
                     int startIndex = _calibrationLogic.GetStartIndexByChannel(_currentChannel);
-                    
+
                     if (targetTextBox == txtCalDacHigh)
                         addressIndex = startIndex;
-                    else if (targetTextBox == txtCalDacLow)
-                        addressIndex = startIndex + 1;
                     else if (targetTextBox == txtCalXndHigh)
                         addressIndex = startIndex + 10;
                     else if (targetTextBox == txtCalXndLow)
                         addressIndex = startIndex + 11;
-                    
+
                     _calibrationLogic.CalculateDb36Addresses(_frequencyIndex, _temperatureIndex);
                     ushort db36Address = (ushort)_calibrationLogic.GetDb36AddressDecimal(addressIndex);
-                    
+
                     if (db36Address > 0)
                     {
                         _temperatureSerialPortManager.WriteEEPROM(db36Address, value);
-                        _temperatureSerialPortManager.ReadEEPROM(db36Address);
                         LogMessage($"写入36db[{parameterName}]校准值成功: 0x{value:X2} (地址: 0x{db36Address:X4})");
                     }
                 }
@@ -1582,24 +1587,21 @@ namespace 五通道自动测试.Calibration
                     int paramType = 0;
                     if (targetTextBox == txtCalDacHigh)
                         paramType = 1;
-                    else if (targetTextBox == txtCalDacLow)
-                        paramType = 2;
                     else if (targetTextBox == txtCalXndHigh)
                         paramType = 3;
                     else if (targetTextBox == txtCalXndLow)
                         paramType = 4;
-                    
+
                     if (paramType > 0)
                     {
                         addressIndex = _addressCalculator8.GetNormalAddressIndex(_currentChannel, paramType);
-                        
+
                         _addressCalculator8.CalculateDb36Addresses(_frequencyIndex, _temperatureIndex);
                         ushort db36Address = (ushort)_addressCalculator8.GetDb36AddressDecimal(addressIndex);
-                        
+
                         if (db36Address > 0)
                         {
                             _temperatureSerialPortManager.WriteEEPROM(db36Address, value);
-                            _temperatureSerialPortManager.ReadEEPROM(db36Address);
                             LogMessage($"写入36db[{parameterName}]校准值成功: 0x{value:X2} (地址: 0x{db36Address:X4})");
                         }
                     }
@@ -1621,10 +1623,11 @@ namespace 五通道自动测试.Calibration
 
         /// <summary>
         /// write2按钮点击事件，写入txtCalDacLow对应的校准值
+        /// 注意：A208中DAClow已弃用，该功能停用
         /// </summary>
         private void write2_Click(object sender, EventArgs e)
         {
-            WriteCalibrationParameter(sender, txtCalDacLow, "DAClow");
+            LogMessage("DAClow在A208中已弃用，写入功能已停用");
         }
 
         /// <summary>
@@ -1994,12 +1997,7 @@ namespace 五通道自动测试.Calibration
 
                         try
                         {
-                            // 停止温度报告并进入ROM模式
-                            _temperatureSerialPortManager.StopTemperatureReport();
-                            System.Threading.Thread.Sleep(50);
-                            _temperatureSerialPortManager.EnterROMMode();
-                            System.Threading.Thread.Sleep(50);
-
+                            // A207B新协议无ROM模式/温度上报开关，直接读写
                             // 获取当前模式信息
                             int channelCount = (_channelMode == "CH5") ? 5 : 8;
                             bool isNormalMode = (_currentMode == "normal");
@@ -2008,8 +2006,7 @@ namespace 五通道自动测试.Calibration
 
                             // 读取源温度的参数（遍历所有通道和所有频点）
                             LogMessage("开始读取源温度参数...");
-                            // 每个频点4个参数：DAChigh, DAClow, XNDhigh, XNDlow
-                            int addressCount = 4;
+                            // 每个频点3个参数：DAChigh, XNDhigh, XNDlow（DAClow已弃用）
                             for (int channel = 1; channel <= channelCount; channel++)
                             {
                                 for (int freq = 1; freq <= 4; freq++)
@@ -2022,26 +2019,16 @@ namespace 五通道自动测试.Calibration
                                     // 计算源温度的地址
                                     CalculateAddressesForTemperature(_temperatureIndex);
 
-                                    // 读取4个参数的地址：DAChigh, DAClow, XNDhigh, XNDlow
+                                    // 读取3个参数的地址：DAChigh, XNDhigh, XNDlow
                                     ushort addrDacHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacHigh);
                                     LogMessage($"读取DAChigh[通道{channel}频点{freq}]: 地址 0x{addrDacHigh:X4}");
                                     _temperatureSerialPortManager.ReadEEPROM(addrDacHigh);
-                                    System.Threading.Thread.Sleep(30);
-
-                                    if (isNormalMode)
-                                    {
-                                        ushort addrDacLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacLow);
-                                        _temperatureSerialPortManager.ReadEEPROM(addrDacLow);
-                                        System.Threading.Thread.Sleep(30);
-                                    }
 
                                     ushort addrXndHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndHigh);
                                     _temperatureSerialPortManager.ReadEEPROM(addrXndHigh);
-                                    System.Threading.Thread.Sleep(30);
 
                                     ushort addrXndLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndLow);
                                     _temperatureSerialPortManager.ReadEEPROM(addrXndLow);
-                                    System.Threading.Thread.Sleep(30);
                                 }
                             }
 
@@ -2075,14 +2062,6 @@ namespace 五通道自动测试.Calibration
                                     _calibrationLogic.TryGetCalibrationValue(sourceAddrXndHigh, out valXndHigh);
                                     _calibrationLogic.TryGetCalibrationValue(sourceAddrXndLow, out valXndLow);
 
-                                    byte valDacLow = 0;
-                                    ushort sourceAddrDacLow = 0;
-                                    if (isNormalMode)
-                                    {
-                                        sourceAddrDacLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacLow);
-                                        _calibrationLogic.TryGetCalibrationValue(sourceAddrDacLow, out valDacLow);
-                                    }
-
                                     // 计算目标温度的地址
                                     _temperatureIndex = targetTempIndex;
                                     CalculateAddressesForTemperature(_temperatureIndex);
@@ -2090,33 +2069,17 @@ namespace 五通道自动测试.Calibration
                                     // 写入DAChigh
                                     ushort targetAddrDacHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacHigh);
                                     _temperatureSerialPortManager.WriteEEPROM(targetAddrDacHigh, valDacHigh);
-                                    _temperatureSerialPortManager.ReadEEPROM(targetAddrDacHigh);
                                     LogMessage($"写入DAChigh[通道{channel}频点{freq}]: 源地址 0x{sourceAddrDacHigh:X4}, 目标地址 0x{targetAddrDacHigh:X4}, 值 0x{valDacHigh:X2}");
-                                    System.Threading.Thread.Sleep(30);
-
-                                    // 写入DAClow（仅normal模式）
-                                    if (isNormalMode)
-                                    {
-                                        ushort targetAddrDacLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalDacLow);
-                                        _temperatureSerialPortManager.WriteEEPROM(targetAddrDacLow, valDacLow);
-                                        _temperatureSerialPortManager.ReadEEPROM(targetAddrDacLow);
-                                        LogMessage($"写入DAClow[通道{channel}频点{freq}]: 源地址 0x{sourceAddrDacLow:X4}, 目标地址 0x{targetAddrDacLow:X4}, 值 0x{valDacLow:X2}");
-                                        System.Threading.Thread.Sleep(30);
-                                    }
 
                                     // 写入XNDhigh
                                     ushort targetAddrXndHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndHigh);
                                     _temperatureSerialPortManager.WriteEEPROM(targetAddrXndHigh, valXndHigh);
-                                    _temperatureSerialPortManager.ReadEEPROM(targetAddrXndHigh);
                                     LogMessage($"写入XNDhigh[通道{channel}频点{freq}]: 源地址 0x{sourceAddrXndHigh:X4}, 目标地址 0x{targetAddrXndHigh:X4}, 值 0x{valXndHigh:X2}");
-                                    System.Threading.Thread.Sleep(30);
 
                                     // 写入XNDlow
                                     ushort targetAddrXndLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXndLow);
                                     _temperatureSerialPortManager.WriteEEPROM(targetAddrXndLow, valXndLow);
-                                    _temperatureSerialPortManager.ReadEEPROM(targetAddrXndLow);
                                     LogMessage($"写入XNDlow[通道{channel}频点{freq}]: 源地址 0x{sourceAddrXndLow:X4}, 目标地址 0x{targetAddrXndLow:X4}, 值 0x{valXndLow:X2}");
-                                    System.Threading.Thread.Sleep(30);
 
                                     // 写入36db地址（仅normal模式）
                                     if (isNormalMode)
@@ -2125,19 +2088,23 @@ namespace 五通道自动测试.Calibration
                                         _temperatureIndex = targetTempIndex;
 
                                         WriteDb36Address(txtCalDacHigh, "DAChigh", valDacHigh);
-                                        WriteDb36Address(txtCalDacLow, "DAClow", valDacLow);
                                         WriteDb36Address(txtCalXndHigh, "XNDhigh", valXndHigh);
                                         WriteDb36Address(txtCalXndLow, "XNDlow", valXndLow);
                                     }
 
                                     // 统计参数数量
-                                    totalParams += isNormalMode ? 4 : 3;
+                                    totalParams += 3;
                                 }
 
                                 // 每个通道写入完成后等待2秒，确保EEPROM写入稳定
                                 LogMessage($"通道{channel}写入完成，等待2秒...");
                                 System.Threading.Thread.Sleep(2000);
                             }
+
+                            // A207B新协议：直写EEPROM不更新MCU校准缓存，全部写完后软复位一次使新值生效
+                            LogMessage("全部参数写入完成，发送MCU软复位...");
+                            _temperatureSerialPortManager.SoftReset();
+                            System.Threading.Thread.Sleep(500);
 
                             LogMessage($"参数复制完成，共 {totalParams} 个参数");
 
@@ -2170,14 +2137,7 @@ namespace 五通道自动测试.Calibration
                                 UpdateCalibrationControls(true);
                             }));
 
-                            // 退出ROM模式并恢复温度报告
-                            try
-                            {
-                                _temperatureSerialPortManager.ExitROMMode();
-                                System.Threading.Thread.Sleep(50);
-                                _temperatureSerialPortManager.ResumeTemperatureReport();
-                            }
-                            catch { }
+                            // A207B新协议无ROM模式/温度上报开关，无需恢复
 
                             // 启用按钮
                             this.Invoke(new System.Action(() =>

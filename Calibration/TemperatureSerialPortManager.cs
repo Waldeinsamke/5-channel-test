@@ -73,15 +73,17 @@ namespace 五通道自动测试.Calibration
         /// 读取EEPROM值
         /// </summary>
         /// <param name="address">EEPROM地址</param>
-        public void ReadEEPROM(ushort address)
+        /// <returns>读取到的字节值，失败返回null</returns>
+        public byte? ReadEEPROM(ushort address)
         {
             try
             {
-                _temperatureSerialPort.ReadEEPROM(address);
+                return _temperatureSerialPort.ReadEEPROM(address);
             }
             catch (Exception ex)
             {
                 _logMessageCallback?.Invoke($"读取EEPROM失败: {ex.Message}");
+                return null;
             }
         }
 
@@ -90,82 +92,33 @@ namespace 五通道自动测试.Calibration
         /// </summary>
         /// <param name="address">EEPROM地址</param>
         /// <param name="value">要写入的值</param>
-        public void WriteEEPROM(ushort address, byte value)
+        /// <returns>是否写入成功</returns>
+        public bool WriteEEPROM(ushort address, byte value)
         {
             try
             {
-                _temperatureSerialPort.WriteEEPROM(address, value);
+                return _temperatureSerialPort.WriteEEPROM(address, value);
             }
             catch (Exception ex)
             {
                 _logMessageCallback?.Invoke($"写入EEPROM失败: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// 停止温度上报
-        /// </summary>
-        /// <returns>操作是否成功</returns>
-        public bool StopTemperatureReport()
-        {
-            try
-            {
-                return _temperatureSerialPort.StopTemperatureReport();
-            }
-            catch (Exception ex)
-            {
-                _logMessageCallback?.Invoke($"停止温度上报失败: {ex.Message}");
                 return false;
             }
         }
 
         /// <summary>
-        /// 进入ROM模式
+        /// MCU软复位，使直写EEPROM的校准值生效
         /// </summary>
-        /// <returns>操作是否成功</returns>
-        public bool EnterROMMode()
+        /// <returns>是否发送成功</returns>
+        public bool SoftReset()
         {
             try
             {
-                return _temperatureSerialPort.EnterROMMode();
+                return _temperatureSerialPort.SoftReset();
             }
             catch (Exception ex)
             {
-                _logMessageCallback?.Invoke($"进入ROM模式失败: {ex.Message}");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// 退出ROM模式
-        /// </summary>
-        /// <returns>操作是否成功</returns>
-        public bool ExitROMMode()
-        {
-            try
-            {
-                return _temperatureSerialPort.ExitROMMode();
-            }
-            catch (Exception ex)
-            {
-                _logMessageCallback?.Invoke($"退出ROM模式失败: {ex.Message}");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// 恢复温度上报
-        /// </summary>
-        /// <returns>操作是否成功</returns>
-        public bool ResumeTemperatureReport()
-        {
-            try
-            {
-                return _temperatureSerialPort.ResumeTemperatureReport();
-            }
-            catch (Exception ex)
-            {
-                _logMessageCallback?.Invoke($"恢复温度上报失败: {ex.Message}");
+                _logMessageCallback?.Invoke($"发送软复位命令失败: {ex.Message}");
                 return false;
             }
         }

@@ -393,6 +393,7 @@ namespace 五通道自动测试.Calibration
         
         /// <summary>
         /// 根据当前模式更新控件的可见性和启用状态
+        /// A208中DAClow已弃用，DAClow相关控件始终禁用
         /// </summary>
         public void UpdateControlVisibility()
         {
@@ -401,37 +402,37 @@ namespace 五通道自动测试.Calibration
                 _form.Invoke(new Action(UpdateControlVisibility));
                 return;
             }
-            
-            bool isAntennaMode = _currentMode == "antenna";
-            
-            // 天线模式下禁用daclow相关控件
+
+            // A208适配：DAClow地址已弃用，相关控件始终禁用
+            const bool dacLowEnabled = false;
+
             if (_txtCalDacLow != null)
             {
-                _txtCalDacLow.Enabled = !isAntennaMode;
+                _txtCalDacLow.Enabled = dacLowEnabled;
             }
             if (_lblAddrDacLow != null)
             {
-                _lblAddrDacLow.Enabled = !isAntennaMode;
+                _lblAddrDacLow.Enabled = dacLowEnabled;
             }
             if (_lblDacLow != null)
             {
-                _lblDacLow.Enabled = !isAntennaMode;
+                _lblDacLow.Enabled = dacLowEnabled;
             }
             if (_btnUpDacLow != null)
             {
-                _btnUpDacLow.Enabled = !isAntennaMode;
+                _btnUpDacLow.Enabled = dacLowEnabled;
             }
             if (_btnDownDacLow != null)
             {
-                _btnDownDacLow.Enabled = !isAntennaMode;
+                _btnDownDacLow.Enabled = dacLowEnabled;
             }
             if (_read2 != null)
             {
-                _read2.Enabled = !isAntennaMode;
+                _read2.Enabled = dacLowEnabled;
             }
             if (_write2 != null)
             {
-                _write2.Enabled = !isAntennaMode;
+                _write2.Enabled = dacLowEnabled;
             }
         }
 

@@ -666,6 +666,9 @@ namespace 五通道自动测试.Calibration
             // 绑定打开/关闭温度传感器按钮事件
             openTempSerialPort.Click += openTempSerialPort_Click;
 
+            // A208适配：绑定获取温度按钮事件（主动发送0x10读状态命令）
+            getTemp.Click += getTemp_Click;
+
             // 绑定全部读取按钮事件
             AllRead.Click += AllRead_Click;
 
@@ -887,6 +890,50 @@ namespace 五通道自动测试.Calibration
                 string errorMsg = $"频率切换失败：{ex.Message}";
                 LogMessage(errorMsg);
                 MessageBox.Show(errorMsg, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>
+        /// 获取温度按钮点击事件
+        /// A208适配：MCU不再被动推送温度，需主动发送0x10读状态命令获取温度
+        /// 命令：0D 10 00 0A，应答：0D 10 08 <8字节DATA> 0A
+        /// </summary>
+        private async void getTemp_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                // 禁用按钮避免重复点击
+                getTemp.Enabled = false;
+
+                LogMessage("正在读取温度...");
+
+                // 串口读有1秒超时，放后台线程执行避免阻塞UI
+                float? temperature = await Task.Run(() => _temperatureSerialPortManager.ReadStatus());
+
+                if (temperature.HasValue)
+                {
+                    // 温度显示与温度范围自动联动
+                    // 显式调用以确保在UI线程同步完成（ReadStatus在后台线程执行，不触发事件）
+                    OnTemperatureUpdated(temperature.Value);
+
+                    LogMessage($"当前温度: {temperature.Value:F1}℃");
+                }
+                else
+                {
+                    LogMessage("读取温度失败");
+                    MessageBox.Show("读取温度失败，请检查温度串口连接。", "提示",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                string errorMsg = $"获取温度失败：{ex.Message}";
+                LogMessage(errorMsg);
+                MessageBox.Show(errorMsg, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                getTemp.Enabled = true;
             }
         }
 

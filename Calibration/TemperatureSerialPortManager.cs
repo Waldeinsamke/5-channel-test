@@ -70,6 +70,23 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
+        /// 读取MCU当前状态（含温度）
+        /// </summary>
+        /// <returns>解析出的温度（℃），失败返回null</returns>
+        public float? ReadStatus()
+        {
+            try
+            {
+                return _temperatureSerialPort.ReadStatus();
+            }
+            catch (Exception ex)
+            {
+                _logMessageCallback?.Invoke($"读取状态失败: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// 读取EEPROM值
         /// </summary>
         /// <param name="address">EEPROM地址</param>

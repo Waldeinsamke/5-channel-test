@@ -15,6 +15,7 @@ namespace 五通道自动测试.Calibration
         // ===== A207B 协议常量 =====
         private const byte FRAME_HEAD = 0x0D;       // 帧头
         private const byte FRAME_TAIL = 0x0A;       // 帧尾
+        private const byte CMD_READ_STATUS = 0x10;   // 读状态（含温度）
         private const byte CMD_READ_EEPROM = 0x50;  // 读EEPROM
         private const byte CMD_WRITE_EEPROM = 0x51; // 写EEPROM
         private const byte CMD_SOFT_RESET = 0xA5;   // MCU软复位（无应答）
@@ -26,6 +27,11 @@ namespace 五通道自动测试.Calibration
         private const int FRAME_TAIL_SIZE = 1;       // 帧尾
         private const int EEPROM_READ_LENGTH = 1;    // 单次读取字节数
         private const int RESPONSE_TIMEOUT_MS = 1000;
+        private const int STATUS_DATA_LENGTH = 8;    // 0x10读状态应答的DATA字节数
+
+        // 0x10读状态应答DATA中的温度字节索引
+        private const int STATUS_TEMP_BYTE1_INDEX = 4;
+        private const int STATUS_TEMP_BYTE2_INDEX = 5;
 
         private SerialPort? _serialPort;
         private float _latestTemperature;
@@ -39,6 +45,9 @@ namespace 五通道自动测试.Calibration
         private readonly List<PendingRead> _pendingReads = new List<PendingRead>();
         private readonly AutoResetEvent _writeAckEvent = new AutoResetEvent(false);
         private byte _lastWriteStatus = 0xFF; // 0x00成功 0xEE失败 0xFF未收到应答
+
+        private readonly AutoResetEvent _statusEvent = new AutoResetEvent(false);
+        private byte[]? _lastStatusData = null; // 最近一次0x10读状态应答的DATA
 
         /// <summary>
         /// 待完成的读EEPROM请求，用于把应答数据关联回请求地址
@@ -168,6 +177,7 @@ namespace 五通道自动测试.Calibration
         /// <summary>
         /// 处理缓冲区中的数据
         /// A207B 协议帧以 0x0D 开头，按 LEN 确定整帧长度并校验帧尾 0x0A
+        /// A208适配：MCU不再被动推送温度，温度需主动发送0x10读状态命令获取
         /// </summary>
         private void ProcessBuffer()
         {
@@ -200,9 +210,9 @@ namespace 五通道自动测试.Calibration
                     continue;
                 }
 
-                // 非协议帧数据按温度原始数据处理（2字节）
-                ProcessTemperatureData(new byte[] { _receiveBuffer[0], _receiveBuffer[1] });
-                ShiftBuffer(2);
+                // A208适配：无被动温度推送，此处原有的2字节温度解析已停用。
+                // 非协议帧数据直接丢弃1字节并重新同步，避免与协议应答流混淆。
+                ShiftBuffer(1);
             }
         }
 
@@ -224,8 +234,21 @@ namespace 五通道自动测试.Calibration
             byte[] data = new byte[frame.Length - FRAME_HEADER_SIZE - FRAME_TAIL_SIZE];
             Array.Copy(frame, FRAME_HEADER_SIZE, data, 0, data.Length);
 
+            // 日志放在分发之前，保证日志顺序与实际时序一致
+            // 接收线程不做UI同步调用，避免与等待应答的UI线程互锁
+            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 收到协议帧: {BitConverter.ToString(frame).Replace("-", " ")}");
+
             switch (cmd)
             {
+                case CMD_READ_STATUS:
+                    // 应答：0D 10 08 <8字节DATA> 0A
+                    lock (_stateLock)
+                    {
+                        _lastStatusData = data;
+                    }
+                    _statusEvent.Set();
+                    break;
+
                 case CMD_READ_EEPROM:
                     // 应答：0D 50 LEN <数据...> 0A
                     if (data.Length >= 1)
@@ -250,9 +273,6 @@ namespace 五通道自动测试.Calibration
                     LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 未处理的应答命令: 0x{cmd:X2}");
                     break;
             }
-
-            // 日志放在处理之后，且接收线程不做UI同步调用，避免与等待应答的UI线程互锁
-            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 收到协议帧: {BitConverter.ToString(frame).Replace("-", " ")}");
         }
 
         /// <summary>
@@ -292,12 +312,18 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
-        /// 处理温度传感器原始数据
-        /// 原始数据为16位有符号整数，低4位为小数位，实际温度 = 原始值 / 16
+        /// 处理温度传感器原始数据（旧协议：MCU被动推送的2字节原始数据）
+        /// A208适配：MCU不再被动推送温度，温度需主动发送0x10读状态命令获取，
+        /// 本方法及其调用点已停用，保留代码仅作参考。
+        /// 旧解析规则：16位有符号整数，低4位为小数位，实际温度 = 原始值 / 16
+        /// 注意：A208的0x10读状态应答温度为 int16大端 / 10，与此旧规则不同，
+        ///      新协议解析见 ParseTemperature 方法。
         /// </summary>
         /// <param name="data">原始字节数组（2字节）</param>
         private void ProcessTemperatureData(byte[] data)
         {
+            // A208适配：已停用，不再解析被动温度数据
+            /*
             if (data.Length != 2)
                 return;
 
@@ -349,6 +375,7 @@ namespace 五通道自动测试.Calibration
             {
                 LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 温度数据解析错误: {ex.Message}");
             }
+            */
         }
 
         /// <summary>
@@ -499,6 +526,91 @@ namespace 五通道自动测试.Calibration
 
             LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] EEPROM写入失败(状态0x{status:X2})，地址0x{address:X4}，值0x{value:X2}");
             return false;
+        }
+
+        /// <summary>
+        /// 读取MCU当前状态（含温度）
+        /// 请求帧：0D 10 00 0A
+        /// 应答帧：0D 10 08 <8字节DATA> 0A
+        /// DATA布局：LD | D | ATTD | 总衰减 | 温度byte1 | 温度byte2 | 温度点索引 | 频点索引
+        /// </summary>
+        /// <returns>解析出的温度（℃），失败返回null</returns>
+        public float? ReadStatus()
+        {
+            byte[] statusCommand = BuildFrame(CMD_READ_STATUS, Array.Empty<byte>());
+
+            // 发送请求并清理上一次的应答
+            lock (_lockObject)
+            {
+                try
+                {
+                    if (_serialPort == null || !_serialPort.IsOpen)
+                    {
+                        LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 串口未打开，无法读取状态");
+                        return null;
+                    }
+
+                    lock (_stateLock)
+                    {
+                        _lastStatusData = null;
+                    }
+                    _statusEvent.Reset();
+
+                    _serialPort.Write(statusCommand, 0, statusCommand.Length);
+                }
+                catch (Exception ex)
+                {
+                    LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 读取状态失败: {ex.Message}");
+                    return null;
+                }
+            }
+
+            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 发送状态读取命令: {BitConverter.ToString(statusCommand).Replace("-", " ")}");
+
+            // 等待应答（不持有任何锁，避免与接收线程互锁）
+            if (!_statusEvent.WaitOne(RESPONSE_TIMEOUT_MS))
+            {
+                LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 状态读取超时");
+                return null;
+            }
+
+            byte[]? data;
+            lock (_stateLock)
+            {
+                data = _lastStatusData;
+            }
+
+            if (data == null || data.Length < STATUS_DATA_LENGTH)
+            {
+                LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 状态应答数据长度异常");
+                return null;
+            }
+
+            float temperature = ParseTemperature(data[STATUS_TEMP_BYTE1_INDEX], data[STATUS_TEMP_BYTE2_INDEX]);
+            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 读取状态成功，温度: {temperature:F1}℃");
+
+            lock (_temperatureLock)
+            {
+                _latestTemperature = temperature;
+            }
+
+            return temperature;
+        }
+
+        /// <summary>
+        /// 解析温度字节为温度值
+        /// 协议格式：int16 大端（高字节在前），实际温度 = 原始值 / 10
+        /// 负温度使用二进制补码表示，解析时按有符号数取反
+        /// 示例：00 FA → 250 / 10 = 25.0℃
+        /// </summary>
+        /// <param name="byte1">温度高位字节</param>
+        /// <param name="byte2">温度低位字节</param>
+        /// <returns>温度值（℃）</returns>
+        private static float ParseTemperature(byte byte1, byte byte2)
+        {
+            // 按16位有符号数解析，负数通过补码自动取反
+            short rawValue = (short)((byte1 << 8) | byte2);
+            return rawValue / 10.0f;
         }
 
         /// <summary>

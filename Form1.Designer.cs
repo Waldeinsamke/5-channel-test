@@ -573,7 +573,6 @@ namespace 五通道自动测试
             cbChannel8.TabStop = true;
             cbChannel8.Text = "通道H";
             cbChannel8.UseVisualStyleBackColor = true;
-            cbChannel8.CheckedChanged += cbChannel8_CheckedChanged;
             // 
             // cbChannel7
             // 
@@ -585,7 +584,6 @@ namespace 五通道自动测试
             cbChannel7.TabStop = true;
             cbChannel7.Text = "通道G";
             cbChannel7.UseVisualStyleBackColor = true;
-            cbChannel7.CheckedChanged += cbChannel7_CheckedChanged;
             // 
             // cbChannel6
             // 
@@ -597,7 +595,6 @@ namespace 五通道自动测试
             cbChannel6.TabStop = true;
             cbChannel6.Text = "通道F";
             cbChannel6.UseVisualStyleBackColor = true;
-            cbChannel6.CheckedChanged += cbChannel6_CheckedChanged;
             // 
             // cbChannel5
             // 

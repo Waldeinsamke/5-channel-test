@@ -76,6 +76,9 @@ namespace 五通道自动测试
             // 默认选择通道1
             SwitchToChannel(1);
 
+            // A208适配：产品恒为五通道，禁用通道F/G/H选择
+            DisableExtraChannels();
+
             // 初始化电源开关按钮
             InitializePowerSwitchButton();
 
@@ -490,6 +493,17 @@ namespace 五通道自动测试
         }
 
         /// <summary>
+        /// 禁用A208不存在的通道F/G/H选择控件
+        /// A208产品恒为五通道，通道F/G/H置灰不可选
+        /// </summary>
+        private void DisableExtraChannels()
+        {
+            if (cbChannel6 != null) cbChannel6.Enabled = false;
+            if (cbChannel7 != null) cbChannel7.Enabled = false;
+            if (cbChannel8 != null) cbChannel8.Enabled = false;
+        }
+
+        /// <summary>
         /// 获取选中的通道列表
         /// </summary>
         /// <returns>选中的通道列表</returns>
@@ -501,9 +515,6 @@ namespace 五通道自动测试
             else if (cbChannel3?.Checked == true) channels.Add(3);
             else if (cbChannel4?.Checked == true) channels.Add(4);
             else if (cbChannel5?.Checked == true) channels.Add(5);
-            else if (cbChannel6?.Checked == true) channels.Add(6);
-            else if (cbChannel7?.Checked == true) channels.Add(7);
-            else if (cbChannel8?.Checked == true) channels.Add(8);
             return channels;
         }
 
@@ -521,9 +532,6 @@ namespace 五通道自动测试
             if (cbChannel3 != null) cbChannel3.Checked = channel == 3;
             if (cbChannel4 != null) cbChannel4.Checked = channel == 4;
             if (cbChannel5 != null) cbChannel5.Checked = channel == 5;
-            if (cbChannel6 != null) cbChannel6.Checked = channel == 6;
-            if (cbChannel7 != null) cbChannel7.Checked = channel == 7;
-            if (cbChannel8 != null) cbChannel8.Checked = channel == 8;
 
             _instrumentManager?.SwitchChannel(channel);
             txtTestLog?.AppendText($"[{DateTime.Now:HH:mm:ss}] 已切换到通道{channel}\r\n");
@@ -557,21 +565,6 @@ namespace 五通道自动测试
         {
             if (cbChannel5?.Checked == true)
                 SwitchToChannel(5);
-        }
-        private void cbChannel6_CheckedChanged(object sender, EventArgs e)
-        {
-            if (cbChannel6?.Checked == true)
-                SwitchToChannel(6);
-        }
-        private void cbChannel7_CheckedChanged(object sender, EventArgs e)
-        {
-            if (cbChannel7?.Checked == true)
-                SwitchToChannel(7);
-        }
-        private void cbChannel8_CheckedChanged(object sender, EventArgs e)
-        {
-            if (cbChannel8?.Checked == true)
-                SwitchToChannel(8);
         }
 
         /// <summary>
@@ -768,25 +761,8 @@ namespace 五通道自动测试
                 _testManager.RefLevelOffset = 0.0;
             }
 
-            var selectedChannels = GetSelectedChannels();
-
-            if (selectedChannels.Count == 0)
-            {
-                MessageBox.Show("请选择一个起始通道");
-                return;
-            }
-
-            var startChannel = selectedChannels[0];
-
-            var result = MessageBox.Show(
-                "是否开始执行五通道批量测试？\n选择【是】执行五通道，选择【否】执行八通道",
-                "批量测试确认",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question
-            );
-
-            int maxChannel = result == DialogResult.Yes ? 5 : 8;
-            var channelsToTest = Enumerable.Range(1, maxChannel).ToList();
+            // A208适配：产品恒为五通道，批量测试固定执行通道1~5，不再弹窗询问五通道/八通道
+            var channelsToTest = Enumerable.Range(1, 5).ToList();
 
             var testItems = _testManager.GetAllTestItemNames()
                 .Where(item => item != "端口驻波测试（输入）")
@@ -827,8 +803,8 @@ namespace 五通道自动测试
             if (dialog.ShowDialog() != DialogResult.OK)
                 return;
 
-            int maxChannel = results.Max(r => r.Channel);
-            string templateFileName = maxChannel > 5 ? "八通道测试报告模板.xlsx" : "五通道测试报告模板.xlsx";
+            // A208适配：恒为五通道，报告模板固定使用五通道模板
+            string templateFileName = "五通道测试报告模板.xlsx";
             var templatePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Template", templateFileName);
 
             var service = new ExcelExportService();

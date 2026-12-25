@@ -96,7 +96,7 @@ namespace 五通道自动测试.Calibration
         /// <summary>相位收敛容差 (度)</summary>
         public double PhaseTolerance { get; set; } = 0.4;
         /// <summary>每次迭代稳定等待时间 (毫秒)</summary>
-        public int IterationSettleDelayMs { get; set; } = 3000;
+        public int IterationSettleDelayMs { get; set; } = 1000;
         /// <summary>软复位后等待 MCU 重启的时间 (毫秒)</summary>
         public int SoftResetDelayMs { get; set; } = 500;
         /// <summary>normal 模式下是否同步写入 36dB 镜像地址</summary>

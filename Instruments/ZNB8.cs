@@ -181,6 +181,17 @@ namespace 五通道自动测试.Instruments
         }
 
         /// <summary>
+        /// 将 marker1 定位到指定频率
+        /// 自动校准前必须定位 marker，否则读到的是 marker 当前所在频点的值
+        /// </summary>
+        /// <param name="frequencyMHz">频率 (MHz)</param>
+        public void SetMarkerFrequency(double frequencyMHz)
+        {
+            Write(":CALCulate1:MARKer1:STAT ON");
+            Write($":CALCulate1:MARKer1:X {frequencyMHz} MHz");
+        }
+
+        /// <summary>
         /// 读取轨迹1的mark1值（相位）
         /// </summary>
         /// <returns>相位mark值</returns>

@@ -1,7 +1,14 @@
 // AutoCalibrationService.cs 自动校准核心算法
 /// <summary>
-/// 五通道自动测试系统的校准模块
-/// 包含自动校准服务及相关数据模型
+/// 五通道自动测试系统的自动校准模块
+/// 算法移植自 A211 项目 Calibrator.cs，并针对本项目硬件做了增强：
+///   1. 步长按误差比例计算并分档（|error|×2，大误差上限 30 / 小误差上限 10）
+///   2. 调节方向自适应探测（真实测量反馈，不依赖固定假设）
+///   3. 写入后软复位使 EEPROM 值生效（本项目直写 EEPROM 不更新 MCU 缓存）
+///   4. 写入结果校验 + 读回校验
+///   5. 支持取消，可在迭代中随时中止
+///   6. 终检联合判定（幅度 + 相位同时达标才算成功）
+///   7. 寄存器按 16 位组合量处理，规避高低字节越界回绕
 /// </summary>
 using System;
 using System.Threading;
@@ -12,15 +19,14 @@ namespace 五通道自动测试.Calibration
 {
     /// <summary>
     /// 校准请求数据类
-    /// 封装一次校准操作所需的参数
     /// </summary>
     public class CalibrationRequest
     {
-        /// <summary>通道号 (0-4)</summary>
+        /// <summary>通道号 (1-5 或 1-8)</summary>
         public int Channel { get; set; }
-        /// <summary>频点索引</summary>
+        /// <summary>频点索引 (1-4)</summary>
         public int FrequencyIndex { get; set; }
-        /// <summary>温度索引</summary>
+        /// <summary>温度索引 (1-31)</summary>
         public int TemperatureIndex { get; set; }
         /// <summary>校准模式: normal-正常模式, antenna-天线模式</summary>
         public string Mode { get; set; } = "normal";
@@ -28,6 +34,8 @@ namespace 五通道自动测试.Calibration
         public double TargetAmplitude { get; set; }
         /// <summary>目标相位值 (度)</summary>
         public double TargetPhase { get; set; }
+        /// <summary>误差阈值 (dB / 度)，0 表示使用服务默认值</summary>
+        public double ErrorThreshold { get; set; }
         /// <summary>初始DAC高位值</summary>
         public byte InitialDacHigh { get; set; }
         /// <summary>初始DAC低位值</summary>
@@ -36,11 +44,12 @@ namespace 五通道自动测试.Calibration
         public byte InitialXndHigh { get; set; }
         /// <summary>初始XND低位值</summary>
         public byte InitialXndLow { get; set; }
+        /// <summary>是否允许调整 DAC 低字节（A208 中 DAC Low 已弃用，保持 false）</summary>
+        public bool AdjustDacLow { get; set; } = false;
     }
 
     /// <summary>
     /// 校准结果数据类
-    /// 封装校准操作的结果信息
     /// </summary>
     public class CalibrationResult
     {
@@ -62,34 +71,23 @@ namespace 五通道自动测试.Calibration
         public byte XndHigh { get; set; }
         /// <summary>最终XND低位值</summary>
         public byte XndLow { get; set; }
+        /// <summary>是否被用户取消</summary>
+        public bool Cancelled { get; set; }
     }
 
     /// <summary>
     /// 自动校准服务
-    /// 负责根据用户输入的校准参数，自动进行校准操作
-    /// 封装所有与自动校准相关的逻辑
     /// </summary>
     public class AutoCalibrationService
     {
-        /// <summary>矢量网络分析仪 (ZNB8)</summary>
         private readonly ZNB8 _znb8;
-        /// <summary>温度串口通信端口</summary>
         private readonly TemperatureSerialPort _tempSerialPort;
-        /// <summary>校准逻辑处理类</summary>
+        private readonly CalibrationAddressResolver _addressResolver;
         private readonly CalibrationLogic _calibrationLogic;
-        /// <summary>CH8通道地址计算器</summary>
-        private readonly CalibrationAddressCalculator8 _addressCalculator8;
-        /// <summary>当前通道模式 (如 "CH8" 或其他)</summary>
         private readonly string _channelMode;
-
-        /// <summary>最小校准值</summary>
-        private const byte MIN_CALIBRATION_VALUE = 0x01;
-        /// <summary>正常模式DAC高位最大值</summary>
-        private const byte MAX_DAC_HIGH_NORMAL = 0x0F;
-        /// <summary>天线模式DAC高位最大值</summary>
-        private const byte MAX_DAC_HIGH_ANTENNA = 0xFF;
-        /// <summary>XND低位最大值</summary>
-        private const byte MAX_XND_LOW = 0xFF;
+        private CancellationTokenSource? _cts;
+        /// <summary>当前校准请求上下文（供地址解析使用）</summary>
+        private CalibrationRequest? _currentRequest;
 
         /// <summary>最大迭代次数</summary>
         public int MaxIterations { get; set; } = 50;
@@ -97,8 +95,31 @@ namespace 五通道自动测试.Calibration
         public double AmplitudeTolerance { get; set; } = 0.2;
         /// <summary>相位收敛容差 (度)</summary>
         public double PhaseTolerance { get; set; } = 0.4;
-        /// <summary>参数写入后的延迟时间 (毫秒)</summary>
-        public int PostWriteDelayMs { get; set; } = 1000;
+        /// <summary>每次迭代稳定等待时间 (毫秒)</summary>
+        public int IterationSettleDelayMs { get; set; } = 3000;
+        /// <summary>软复位后等待 MCU 重启的时间 (毫秒)</summary>
+        public int SoftResetDelayMs { get; set; } = 500;
+        /// <summary>normal 模式下是否同步写入 36dB 镜像地址</summary>
+        public bool WriteDb36Mirror { get; set; } = true;
+        /// <summary>写入后是否读回校验</summary>
+        public bool VerifyAfterWrite { get; set; } = true;
+        /// <summary>正常模式下 DAC 高字节上限</summary>
+        public byte DacHighMaxNormal { get; set; } = 0x0F;
+        /// <summary>天线模式下 DAC 高字节上限</summary>
+        public byte DacHighMaxAntenna { get; set; } = 0xFF;
+        /// <summary>校准值允许的最小值</summary>
+        public byte MinCalibrationValue { get; set; } = 0x01;
+
+        /// <summary>误差分档阈值：超过该值视为大误差</summary>
+        private const double LARGE_ERROR_THRESHOLD = 5.0;
+        /// <summary>大误差时幅度步长上限</summary>
+        private const int MAX_STEP_AMPLITUDE = 30;
+        /// <summary>大误差时相位步长上限</summary>
+        private const int MAX_STEP_PHASE = 20;
+        /// <summary>小误差时步长下限</summary>
+        private const int MIN_STEP = 1;
+        /// <summary>小误差时步长上限</summary>
+        private const int MAX_SMALL_STEP = 10;
 
         /// <summary>日志消息事件</summary>
         public event Action<string>? LogMessage;
@@ -110,11 +131,6 @@ namespace 五通道自动测试.Calibration
         /// <summary>
         /// 构造函数
         /// </summary>
-        /// <param name="znb8">矢量网络分析仪实例</param>
-        /// <param name="tempSerialPort">温度串口通信实例</param>
-        /// <param name="calibrationLogic">校准逻辑处理类实例</param>
-        /// <param name="addressCalculator8">CH8通道地址计算器实例</param>
-        /// <param name="channelMode">通道模式标识</param>
         public AutoCalibrationService(
             ZNB8 znb8,
             TemperatureSerialPort tempSerialPort,
@@ -124,554 +140,724 @@ namespace 五通道自动测试.Calibration
         {
             _znb8 = znb8;
             _tempSerialPort = tempSerialPort;
-            _calibrationLogic = calibrationLogic;
-            _addressCalculator8 = addressCalculator8;
             _channelMode = channelMode;
+            _calibrationLogic = calibrationLogic;
+            _addressResolver = new CalibrationAddressResolver(calibrationLogic, addressCalculator8, channelMode);
         }
 
         /// <summary>
-        /// 获取指定模式下的最大DAC高位值
+        /// 取消当前校准
         /// </summary>
-        /// <param name="mode">校准模式 (normal/antenna)</param>
-        /// <returns>最大DAC高位值</returns>
-        private byte GetMaxDacHigh(string mode)
+        public void Cancel()
         {
-            return mode == "antenna" ? MAX_DAC_HIGH_ANTENNA : MAX_DAC_HIGH_NORMAL;
+            _cts?.Cancel();
+            LogMessage?.Invoke("已请求取消校准");
         }
 
         /// <summary>
-        /// 执行自动校准的异步入口方法
-        /// 先进行幅度校准，再进行相位校准
+        /// 执行自动校准：先幅度，后相位，最后联合终检
         /// </summary>
-        /// <param name="request">校准请求参数</param>
-        /// <returns>校准结果</returns>
         public async Task<CalibrationResult> CalibrateAsync(CalibrationRequest request)
         {
             var result = new CalibrationResult();
 
+            if (!ValidateRequest(request, out string validationError))
+            {
+                result.Success = false;
+                result.Message = validationError;
+                LogMessage?.Invoke($"校准参数校验失败: {validationError}");
+                return result;
+            }
+
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
+            _currentRequest = request;
+
             try
             {
-                LogMessage?.Invoke($"开始校准: 通道={request.Channel}, 频点={request.FrequencyIndex}, 模式={request.Mode}");
+                LogMessage?.Invoke(
+                    $"开始校准: 通道={request.Channel}, 频点={request.FrequencyIndex}, 温度={request.TemperatureIndex}, 模式={request.Mode}, " +
+                    $"目标幅度={request.TargetAmplitude:F3}dB, 目标相位={request.TargetPhase:F3}°, 阈值={GetThreshold(request):F3}");
 
-                CalculateAddresses(request);
+                ushort addrDacHigh = ResolveAddress(request, CalibrationParameter.DacHigh);
+                ushort addrDacLow = ResolveAddress(request, CalibrationParameter.DacLow);
+                ushort addrXndHigh = ResolveAddress(request, CalibrationParameter.XndHigh);
+                ushort addrXndLow = ResolveAddress(request, CalibrationParameter.XndLow);
 
-                ushort addrDacHigh, addrDacLow, addrXndHigh, addrXndLow;
-                GetAddresses(request, out addrDacHigh, out addrDacLow, out addrXndHigh, out addrXndLow);
+                if (addrDacHigh == 0 || addrXndHigh == 0)
+                {
+                    result.Success = false;
+                    result.Message = $"地址解析失败: 通道={request.Channel}, 频点={request.FrequencyIndex}, 模式={request.Mode}";
+                    LogMessage?.Invoke(result.Message);
+                    return result;
+                }
 
-                byte currentDacHigh = request.InitialDacHigh;
-                byte currentDacLow = request.InitialDacLow;
-                byte currentXndHigh = request.InitialXndHigh;
-                byte currentXndLow = request.InitialXndLow;
+                LogMessage?.Invoke(
+                    $"EEPROM地址: DAChigh=0x{addrDacHigh:X4}, DAClow={(addrDacLow == 0 ? "无" : "0x" + addrDacLow.ToString("X4"))}, " +
+                    $"XNDhigh=0x{addrXndHigh:X4}, XNDlow=0x{addrXndLow:X4}");
 
-                ParameterWritten?.Invoke("DacHigh", currentDacHigh);
-                ParameterWritten?.Invoke("DacLow", currentDacLow);
-                ParameterWritten?.Invoke("XndHigh", currentXndHigh);
-                ParameterWritten?.Invoke("XndLow", currentXndLow);
+                double frequencyMHz = _calibrationLogic.GetFrequencyValue(request.FrequencyIndex);
+                try
+                {
+                    _znb8.SetMarkerFrequency(frequencyMHz);
+                    LogMessage?.Invoke($"矢网仪 marker 已定位到 {frequencyMHz:F0} MHz");
+                }
+                catch (Exception ex)
+                {
+                    LogMessage?.Invoke($"设置 marker 频率失败({ex.Message})，沿用当前 marker 位置");
+                }
 
-                LogMessage?.Invoke($"初始参数: DAC High={currentDacHigh}, DAC Low={currentDacLow}, XND High={currentXndHigh}, XND Low={currentXndLow}");
+                byte dacHigh = await ReadRegisterAsync(addrDacHigh, request.InitialDacHigh, token);
+                byte dacLow = await ReadRegisterAsync(addrDacLow, request.InitialDacLow, token);
+                byte xndHigh = await ReadRegisterAsync(addrXndHigh, request.InitialXndHigh, token);
+                byte xndLow = await ReadRegisterAsync(addrXndLow, request.InitialXndLow, token);
 
-                ProgressChanged?.Invoke(1, 2);
-                var amplitudeResult = await CalibrateAmplitudeAsync(
-                    request, addrDacHigh, addrDacLow, currentDacHigh, currentDacLow);
+                LogMessage?.Invoke(
+                    $"初值: DAC=0x{dacHigh:X2}{dacLow:X2}, XND=0x{xndHigh:X2}{xndLow:X2}");
+
+                ProgressChanged?.Invoke(1, 3);
+                var amplitudeResult = await CalibrateQuantityAsync(
+                    "幅度", CalibrationParameter.DacHigh, CalibrationParameter.DacLow,
+                    dacHigh, dacLow, request.TargetAmplitude, GetThreshold(request),
+                    request.AdjustDacLow && addrDacLow != 0, isAmplitude: true, token);
+
+                result.Iterations += amplitudeResult.Iterations;
+                result.FinalAmplitude = amplitudeResult.FinalValue;
+                result.DacHigh = amplitudeResult.FinalHigh;
+                result.DacLow = amplitudeResult.FinalLow;
 
                 if (!amplitudeResult.Success)
                 {
                     result.Success = false;
                     result.Message = amplitudeResult.Message;
+                    result.Cancelled = amplitudeResult.Cancelled;
                     return result;
                 }
 
-                currentDacHigh = amplitudeResult.FinalDacHigh;
-                currentDacLow = amplitudeResult.FinalDacLow;
+                ProgressChanged?.Invoke(2, 3);
+                var phaseResult = await CalibrateQuantityAsync(
+                    "相位", CalibrationParameter.XndHigh, CalibrationParameter.XndLow,
+                    xndHigh, xndLow, request.TargetPhase, GetThreshold(request),
+                    adjustLow: true, isAmplitude: false, token);
 
-                ProgressChanged?.Invoke(2, 2);
-                var phaseResult = await CalibratePhaseAsync(
-                    request, addrXndHigh, addrXndLow, currentXndHigh, currentXndLow);
+                result.Iterations += phaseResult.Iterations;
+                result.FinalPhase = phaseResult.FinalValue;
+                result.XndHigh = phaseResult.FinalHigh;
+                result.XndLow = phaseResult.FinalLow;
 
                 if (!phaseResult.Success)
                 {
                     result.Success = false;
                     result.Message = phaseResult.Message;
+                    result.Cancelled = phaseResult.Cancelled;
                     return result;
                 }
 
-                result.Success = true;
-                result.Message = "校准完成";
-                result.Iterations = amplitudeResult.Iterations + phaseResult.Iterations;
-                result.FinalAmplitude = amplitudeResult.FinalValue;
-                result.FinalPhase = phaseResult.FinalValue;
-                result.DacHigh = currentDacHigh;
-                result.DacLow = currentDacLow;
-                result.XndHigh = phaseResult.FinalXndHigh;
-                result.XndLow = phaseResult.FinalXndLow;
+                ProgressChanged?.Invoke(3, 3);
+                double finalAmplitude = await ReadAmplitudeAsync(token);
+                double finalPhase = await ReadPhaseAsync(token);
 
-                LogMessage?.Invoke($"校准完成: 幅度={result.FinalAmplitude}, 相位={result.FinalPhase}, 迭代次数={result.Iterations}");
+                result.FinalAmplitude = finalAmplitude;
+                result.FinalPhase = finalPhase;
+
+                double amplitudeError = Math.Abs(finalAmplitude - request.TargetAmplitude);
+                double phaseError = Math.Abs(finalPhase - request.TargetPhase);
+                bool amplitudeOk = amplitudeError <= GetThreshold(request);
+                bool phaseOk = phaseError <= GetThreshold(request);
+
+                LogMessage?.Invoke(
+                    $"终检: 幅度={finalAmplitude:F3}(误差{amplitudeError:F3}), 相位={finalPhase:F3}(误差{phaseError:F3})");
+
+                result.Success = amplitudeOk && phaseOk;
+                result.Message = result.Success
+                    ? "校准完成"
+                    : $"终检未达标: {(amplitudeOk ? "" : $"幅度误差{amplitudeError:F3}; ")}{(phaseOk ? "" : $"相位误差{phaseError:F3}; ")}";
+
+                LogMessage?.Invoke(result.Message);
+            }
+            catch (OperationCanceledException)
+            {
+                result.Success = false;
+                result.Cancelled = true;
+                result.Message = "校准已取消";
+                LogMessage?.Invoke(result.Message);
             }
             catch (Exception ex)
             {
                 result.Success = false;
                 result.Message = $"校准异常: {ex.Message}";
-                LogMessage?.Invoke($"校准异常: {ex.Message}");
+                LogMessage?.Invoke(result.Message);
+            }
+            finally
+            {
+                _cts?.Dispose();
+                _cts = null;
             }
 
             return result;
         }
 
         /// <summary>
-        /// 计算校准地址
-        /// 根据通道模式和校准模式，计算EEPROM中存储校准参数的地址
+        /// 单个校准量的迭代结果
         /// </summary>
-        /// <param name="request">校准请求参数</param>
-        private void CalculateAddresses(CalibrationRequest request)
+        private class QuantityResult
         {
-            if (_channelMode == "CH8")
-            {
-                if (request.Mode == "antenna")
-                {
-                    _addressCalculator8.CalculateAntennaAddresses(request.FrequencyIndex, request.TemperatureIndex);
-                }
-                else
-                {
-                    _addressCalculator8.CalculateNormalAddresses(request.FrequencyIndex, request.TemperatureIndex);
-                }
-            }
-            else
-            {
-                if (request.Mode == "antenna")
-                {
-                    _calibrationLogic.CalculateAntennaAddresses(request.FrequencyIndex, request.TemperatureIndex);
-                }
-                else
-                {
-                    _calibrationLogic.CalculateNormalAddresses(request.FrequencyIndex, request.TemperatureIndex);
-                }
-            }
-        }
-
-        /// <summary>
-        /// 获取EEPROM地址
-        /// 根据请求参数获取DAC和XND的EEPROM存储地址
-        /// </summary>
-        /// <param name="request">校准请求参数</param>
-        /// <param name="addrDacHigh">输出: DAC高位地址</param>
-        /// <param name="addrDacLow">输出: DAC低位地址</param>
-        /// <param name="addrXndHigh">输出: XND高位地址</param>
-        /// <param name="addrXndLow">输出: XND低位地址</param>
-        private void GetAddresses(CalibrationRequest request, out ushort addrDacHigh, out ushort addrDacLow, out ushort addrXndHigh, out ushort addrXndLow)
-        {
-            addrDacHigh = 0;
-            addrDacLow = 0;
-            addrXndHigh = 0;
-            addrXndLow = 0;
-
-            if (_channelMode == "CH8")
-            {
-                int indexDacHigh = _addressCalculator8.GetNormalAddressIndex(request.Channel, 1);
-                int indexDacLow = _addressCalculator8.GetNormalAddressIndex(request.Channel, 2);
-                int indexXndHigh = _addressCalculator8.GetNormalAddressIndex(request.Channel, 3);
-                int indexXndLow = _addressCalculator8.GetNormalAddressIndex(request.Channel, 4);
-
-                addrDacHigh = (ushort)_addressCalculator8.GetNormalAddressDecimal(indexDacHigh);
-                addrDacLow = (ushort)_addressCalculator8.GetNormalAddressDecimal(indexDacLow);
-                addrXndHigh = (ushort)_addressCalculator8.GetNormalAddressDecimal(indexXndHigh);
-                addrXndLow = (ushort)_addressCalculator8.GetNormalAddressDecimal(indexXndLow);
-
-                if (request.Mode == "antenna")
-                {
-                    int antIndexDacHigh = _addressCalculator8.GetAntennaAddressIndex(request.Channel, 1);
-                    int antIndexXndHigh = _addressCalculator8.GetAntennaAddressIndex(request.Channel, 3);
-                    int antIndexXndLow = _addressCalculator8.GetAntennaAddressIndex(request.Channel, 4);
-
-                    addrDacHigh = (ushort)_addressCalculator8.GetAntennaAddressDecimal(antIndexDacHigh);
-                    addrXndHigh = (ushort)_addressCalculator8.GetAntennaAddressDecimal(antIndexXndHigh);
-                    addrXndLow = (ushort)_addressCalculator8.GetAntennaAddressDecimal(antIndexXndLow);
-                    addrDacLow = 0;
-                }
-            }
-            else
-            {
-                int startIndex = _calibrationLogic.GetStartIndexByChannel(request.Channel);
-                addrDacHigh = _calibrationLogic.ParseAddressString(_calibrationLogic.GetNormalAddress(startIndex));
-                addrDacLow = _calibrationLogic.ParseAddressString(_calibrationLogic.GetNormalAddress(startIndex + 1));
-                addrXndHigh = _calibrationLogic.ParseAddressString(_calibrationLogic.GetNormalAddress(startIndex + 2));
-                addrXndLow = _calibrationLogic.ParseAddressString(_calibrationLogic.GetNormalAddress(startIndex + 3));
-
-                if (request.Mode == "antenna")
-                {
-                    int antStartIndex = _calibrationLogic.GetStartIndexByChannel(request.Channel);
-                    addrDacHigh = _calibrationLogic.ParseAddressString(_calibrationLogic.GetAntennaAddress(antStartIndex));
-                    addrXndHigh = _calibrationLogic.ParseAddressString(_calibrationLogic.GetAntennaAddress(antStartIndex + 2));
-                    addrXndLow = _calibrationLogic.ParseAddressString(_calibrationLogic.GetAntennaAddress(antStartIndex + 3));
-                    addrDacLow = 0;
-                }
-            }
-        }
-
-        /// <summary>
-        /// 幅度校准内部结果类
-        /// </summary>
-        private class AmplitudeResult
-        {
-            /// <summary>校准是否成功</summary>
+            /// <summary>是否成功</summary>
             public bool Success { get; set; }
-            /// <summary>结果消息或错误信息</summary>
+            /// <summary>结果消息</summary>
             public string Message { get; set; } = "";
+            /// <summary>是否被取消</summary>
+            public bool Cancelled { get; set; }
             /// <summary>迭代次数</summary>
             public int Iterations { get; set; }
-            /// <summary>最终幅度值</summary>
+            /// <summary>最终测量值</summary>
             public double FinalValue { get; set; }
-            /// <summary>最终DAC高位值</summary>
-            public byte FinalDacHigh { get; set; }
-            /// <summary>最终DAC低位值</summary>
-            public byte FinalDacLow { get; set; }
+            /// <summary>最终高字节</summary>
+            public byte FinalHigh { get; set; }
+            /// <summary>最终低字节</summary>
+            public byte FinalLow { get; set; }
         }
 
         /// <summary>
-        /// 相位校准内部结果类
+        /// 通用校准迭代：幅度与相位共用
+        /// 算法要点：
+        ///   1. 首次迭代用高字节 +1 试探，测量反馈确定调节方向
+        ///   2. 步长 = |error| × 2，大误差上限 30（相位 20），小误差上限 10
+        ///   3. 大误差同时调整高低字节快速逼近，小误差只调低字节精调以降低扰动
+        ///   4. 每次写入后软复位使 EEPROM 值生效，再等待稳定后重新测量
         /// </summary>
-        private class PhaseResult
+        private async Task<QuantityResult> CalibrateQuantityAsync(
+            string name,
+            CalibrationParameter highParam,
+            CalibrationParameter lowParam,
+            byte initialHigh,
+            byte initialLow,
+            double target,
+            double threshold,
+            bool adjustLow,
+            bool isAmplitude,
+            CancellationToken token)
         {
-            /// <summary>校准是否成功</summary>
-            public bool Success { get; set; }
-            /// <summary>结果消息或错误信息</summary>
-            public string Message { get; set; } = "";
-            /// <summary>迭代次数</summary>
-            public int Iterations { get; set; }
-            /// <summary>最终相位值</summary>
-            public double FinalValue { get; set; }
-            /// <summary>最终XND高位值</summary>
-            public byte FinalXndHigh { get; set; }
-            /// <summary>最终XND低位值</summary>
-            public byte FinalXndLow { get; set; }
-        }
+            var result = new QuantityResult();
 
-        /// <summary>
-        /// 幅度校准异步方法
-        /// 通过迭代调整DAC参数，使幅度值收敛到目标值
-        /// </summary>
-        /// <param name="request">校准请求参数</param>
-        /// <param name="addrDacHigh">DAC高位EEPROM地址</param>
-        /// <param name="addrDacLow">DAC低位EEPROM地址</param>
-        /// <param name="initialDacHigh">初始DAC高位值</param>
-        /// <param name="initialDacLow">初始DAC低位值</param>
-        /// <returns>幅度校准结果</returns>
-        private async Task<AmplitudeResult> CalibrateAmplitudeAsync(
-            CalibrationRequest request,
-            ushort addrDacHigh,
-            ushort addrDacLow,
-            byte initialDacHigh,
-            byte initialDacLow)
-        {
-            var result = new AmplitudeResult();
+            LogMessage?.Invoke($"开始{name}校准, 目标={target:F3}, 阈值={threshold:F3}");
 
-            LogMessage?.Invoke("开始幅度校准...");
+            byte high = initialHigh;
+            byte low = initialLow;
 
-            _znb8.SelectTrace2();
-            await Task.Delay(100);
-            double initialValue = _znb8.ReadTrace2Mark();
+            // 调节方向：1 = 增大参数会使测量值增大，-1 = 增大参数会使测量值减小，0 = 未确定
+            int direction = 0;
+            bool directionProbed = false;
 
-            byte dacHigh = initialDacHigh;
-            byte dacLow = initialDacLow;
+            double currentValue = isAmplitude
+                ? await ReadAmplitudeAsync(token)
+                : await ReadPhaseAsync(token);
 
-            byte maxDacHigh = GetMaxDacHigh(request.Mode);
-            int increaseDirection = 0;
-
-            LogMessage?.Invoke($"初始幅度值: {initialValue:F2}");
-
-            if (Math.Abs(initialValue - request.TargetAmplitude) <= AmplitudeTolerance)
-            {
-                result.Success = true;
-                result.Message = "幅度已收敛";
-                result.Iterations = 0;
-                result.FinalValue = initialValue;
-                result.FinalDacHigh = dacHigh;
-                result.FinalDacLow = dacLow;
-                return result;
-            }
-
-            LogMessage?.Invoke("确定校准方向...");
-            byte testDacHigh = (byte)Math.Min(maxDacHigh, Math.Max(MIN_CALIBRATION_VALUE, (int)dacHigh + 1));
-            if (testDacHigh != dacHigh && addrDacHigh != 0)
-            {
-                _tempSerialPort.WriteEEPROM(addrDacHigh, testDacHigh);
-                ParameterWritten?.Invoke("DacHigh", testDacHigh);
-                await Task.Delay(PostWriteDelayMs);
-                _znb8.SelectTrace2();
-                await Task.Delay(100);
-                double testValue = _znb8.ReadTrace2Mark();
-                increaseDirection = testValue > initialValue ? 1 : -1;
-                _tempSerialPort.WriteEEPROM(addrDacHigh, dacHigh);
-                ParameterWritten?.Invoke("DacHigh", dacHigh);
-                await Task.Delay(PostWriteDelayMs);
-                LogMessage?.Invoke($"方向确定: 增大参数 -> {(increaseDirection > 0 ? "幅度增大" : "幅度减小")}");
-            }
-
-            double currentValue = initialValue;
-            int step = 5;
-            int currentDirection = 0;
-            double lastError = double.MaxValue;
-            int noImprovementCount = 0;
+            LogMessage?.Invoke($"初始{name}值: {currentValue:F3}");
 
             for (int i = 0; i < MaxIterations; i++)
             {
-                double error = request.TargetAmplitude - currentValue;
+                token.ThrowIfCancellationRequested();
 
-                if (Math.Abs(error) <= AmplitudeTolerance)
+                double error = currentValue - target;
+                double absError = Math.Abs(error);
+
+                if (absError <= threshold)
                 {
                     result.Success = true;
-                    result.Message = "幅度收敛";
-                    result.Iterations = i + 1;
+                    result.Message = $"{name}收敛";
+                    result.Iterations = i;
                     result.FinalValue = currentValue;
-                    result.FinalDacHigh = dacHigh;
-                    result.FinalDacLow = dacLow;
-                    LogMessage?.Invoke($"幅度校准完成: 目标={request.TargetAmplitude}, 实际={currentValue}, 迭代={i + 1}");
+                    result.FinalHigh = high;
+                    result.FinalLow = low;
+                    LogMessage?.Invoke(
+                        $"{name}校准完成: 目标={target:F3}, 实际={currentValue:F3}, 迭代={i}, " +
+                        $"参数=0x{high:X2}{low:X2}");
                     return result;
                 }
 
-                step = CalculateStepSize(step, lastError, error, ref noImprovementCount, currentDirection);
-                currentDirection = (error * increaseDirection > 0) ? 1 : -1;
-                step = step * currentDirection;
-
-                LogMessage?.Invoke($"幅度迭代 {i + 1}: 步长={step}, 上次误差={lastError:F2}, 当前误差={error:F2}");
-
-                if (request.Mode == "antenna")
+                // 首次迭代：探测调节方向
+                if (!directionProbed)
                 {
-                    dacHigh = (byte)Math.Min(maxDacHigh, Math.Max(MIN_CALIBRATION_VALUE, dacHigh + step));
-                }
-                else
-                {
-                    if (increaseDirection > 0)
+                    direction = await ProbeDirectionAsync(
+                        highParam, lowParam, high, low, adjustLow, isAmplitude, token);
+                    directionProbed = true;
+
+                    if (direction == 0)
                     {
-                        dacHigh = (byte)Math.Min(maxDacHigh, Math.Max(MIN_CALIBRATION_VALUE, dacHigh + step));
-                        dacLow = (byte)Math.Min(255, dacLow + step);
+                        // 探测失败（参数已到边界或无可写地址）：按"减小参数使测量值减小"的保守约定
+                        direction = -1;
+                        LogMessage?.Invoke($"{name}方向探测失败，采用默认方向：减小参数");
                     }
                     else
                     {
-                        dacHigh = (byte)Math.Min(maxDacHigh, Math.Max(MIN_CALIBRATION_VALUE, dacHigh + step));
-                        dacLow = (byte)Math.Max(0, dacLow + step);
+                        LogMessage?.Invoke(
+                            $"{name}方向确定: 增大参数 -> 测量值{(direction > 0 ? "增大" : "减小")}");
+                    }
+
+                    // 探测过程已恢复原值，重新测量建立基准
+                    currentValue = isAmplitude
+                        ? await ReadAmplitudeAsync(token)
+                        : await ReadPhaseAsync(token);
+                    continue;
+                }
+
+                // 步长：按误差比例放大，小误差收敛到 [1,10]
+                int step = CalculateStep(absError, isAmplitude);
+                bool largeError = absError > LARGE_ERROR_THRESHOLD;
+
+                // 误差为正表示测量值偏大，需要减小参数；误差为负表示偏小，需要增大参数
+                bool needIncrease = error < 0;
+                int delta = needIncrease ? step : -step;
+                if (direction < 0)
+                {
+                    delta = -delta;
+                }
+
+                byte oldHigh = high;
+                byte oldLow = low;
+
+                if (adjustLow && largeError)
+                {
+                    // 大误差：高低字节同时调整，快速逼近
+                    int newValue = Combine(high, low) + delta;
+                    newValue = Math.Max(0, Math.Min(65535, newValue));
+                    high = (byte)((newValue >> 8) & 0xFF);
+                    low = (byte)(newValue & 0xFF);
+                }
+                else if (adjustLow)
+                {
+                    // 小误差：只调低字节，分辨率更高且对其他量扰动更小
+                    low = ClampByte(low + delta);
+                }
+                else
+                {
+                    // 不允许调整低字节时，只能调高字节
+                    high = ClampByte(high + delta);
+                }
+
+                // DAC 高字节按模式限幅（正常模式 0x0F，天线模式 0xFF）
+                if (isAmplitude)
+                {
+                    byte maxHigh = _currentRequest?.Mode == "antenna" ? DacHighMaxAntenna : DacHighMaxNormal;
+                    if (high > maxHigh)
+                    {
+                        LogMessage?.Invoke($"DAC 高字节 0x{high:X2} 超过模式上限 0x{maxHigh:X2}，已限幅");
+                        high = maxHigh;
+                    }
+                    if (high < MinCalibrationValue)
+                    {
+                        high = MinCalibrationValue;
                     }
                 }
 
-                if (addrDacHigh != 0)
+                LogMessage?.Invoke(
+                    $"{name}迭代 {i + 1}: 误差={error:F3}, 步长={step}, " +
+                    $"参数 0x{oldHigh:X2}{oldLow:X2} -> 0x{high:X2}{low:X2}");
+
+                if (!await WriteQuantityAsync(highParam, lowParam, high, low, adjustLow, token))
                 {
-                    _tempSerialPort.WriteEEPROM(addrDacHigh, dacHigh);
-                    ParameterWritten?.Invoke("DacHigh", dacHigh);
+                    result.Success = false;
+                    result.Message = $"{name}EEPROM 写入失败";
+                    result.Iterations = i + 1;
+                    result.FinalValue = currentValue;
+                    result.FinalHigh = high;
+                    result.FinalLow = low;
+                    return result;
                 }
-                if (addrDacLow != 0)
+
+                // 直写 EEPROM 不会更新 MCU 校准缓存，必须软复位后才生效
+                if (!await ApplyValuesAsync(token))
                 {
-                    _tempSerialPort.WriteEEPROM(addrDacLow, dacLow);
-                    ParameterWritten?.Invoke("DacLow", dacLow);
+                    result.Success = false;
+                    result.Message = $"{name}校准值软复位失败，未生效";
+                    result.Iterations = i + 1;
+                    result.FinalValue = currentValue;
+                    result.FinalHigh = high;
+                    result.FinalLow = low;
+                    return result;
                 }
 
-                LogMessage?.Invoke($"幅度迭代 {i + 1}: DAC High={dacHigh}, DAC Low={dacLow}, 误差={error:F2}");
+                await Task.Delay(IterationSettleDelayMs, token);
 
-                await Task.Delay(PostWriteDelayMs);
-
-                _znb8.SelectTrace2();
-                await Task.Delay(100);
-                currentValue = _znb8.ReadTrace2Mark();
-                lastError = error;
+                currentValue = isAmplitude
+                    ? await ReadAmplitudeAsync(token)
+                    : await ReadPhaseAsync(token);
             }
 
             result.Success = false;
-            result.Message = "幅度迭代超限";
+            result.Message = $"{name}迭代超限({MaxIterations}次)";
             result.Iterations = MaxIterations;
             result.FinalValue = currentValue;
-            result.FinalDacHigh = dacHigh;
-            result.FinalDacLow = dacLow;
-
+            result.FinalHigh = high;
+            result.FinalLow = low;
             return result;
         }
 
         /// <summary>
-        /// 相位校准异步方法
-        /// 通过迭代调整XND参数，使相位值收敛到目标值
-        /// 当XND Low饱和时，自动切换到XND High调整
+        /// 探测调节方向
+        /// 将高字节 +1 写入并测量，比较测量值变化方向
         /// </summary>
-        /// <param name="request">校准请求参数</param>
-        /// <param name="addrXndHigh">XND高位EEPROM地址</param>
-        /// <param name="addrXndLow">XND低位EEPROM地址</param>
-        /// <param name="initialXndHigh">初始XND高位值</param>
-        /// <param name="initialXndLow">初始XND低位值</param>
-        /// <returns>相位校准结果</returns>
-        private async Task<PhaseResult> CalibratePhaseAsync(
-            CalibrationRequest request,
-            ushort addrXndHigh,
-            ushort addrXndLow,
-            byte initialXndHigh,
-            byte initialXndLow)
+        /// <returns>1 = 增大参数使测量值增大，-1 = 增大参数使测量值减小，0 = 探测失败</returns>
+        private async Task<int> ProbeDirectionAsync(
+            CalibrationParameter highParam,
+            CalibrationParameter lowParam,
+            byte high,
+            byte low,
+            bool adjustLow,
+            bool isAmplitude,
+            CancellationToken token)
         {
-            var result = new PhaseResult();
+            ushort addrHigh = ResolveAddressByParam(highParam);
+            ushort addrLow = ResolveAddressByParam(lowParam);
 
-            LogMessage?.Invoke("开始相位校准...");
-
-            _znb8.SelectTrace1();
-            await Task.Delay(100);
-            double initialValue = _znb8.ReadTrace1Mark();
-
-            byte xndHigh = initialXndHigh;
-            byte xndLow = initialXndLow;
-
-            int increaseDirection = 0;
-
-            LogMessage?.Invoke($"初始相位值: {initialValue:F2}");
-
-            if (Math.Abs(initialValue - request.TargetPhase) <= PhaseTolerance)
+            if (addrHigh == 0)
             {
-                result.Success = true;
-                result.Message = "相位已收敛";
-                result.Iterations = 0;
-                result.FinalValue = initialValue;
-                result.FinalXndHigh = xndHigh;
-                result.FinalXndLow = xndLow;
-                return result;
+                return 0;
             }
 
-            LogMessage?.Invoke("确定校准方向...");
-            byte testXndLow = (byte)Math.Min(MAX_XND_LOW, Math.Max((byte)0, (int)xndLow + 1));
-            if (testXndLow != xndLow && addrXndLow != 0)
+            // 高字节已到上限时改为减小 1 字节试探；上限受模式约束
+            byte highMax = 0xFF;
+            if (isAmplitude)
             {
-                _tempSerialPort.WriteEEPROM(addrXndLow, testXndLow);
-                ParameterWritten?.Invoke("XndLow", testXndLow);
-                await Task.Delay(PostWriteDelayMs);
-                _znb8.SelectTrace1();
-                await Task.Delay(100);
-                double testValue = _znb8.ReadTrace1Mark();
-                increaseDirection = testValue > initialValue ? 1 : -1;
-                _tempSerialPort.WriteEEPROM(addrXndLow, xndLow);
-                ParameterWritten?.Invoke("XndLow", xndLow);
-                await Task.Delay(PostWriteDelayMs);
-                LogMessage?.Invoke($"方向确定: 增大参数 -> {(increaseDirection > 0 ? "相位增大" : "相位减小")}");
+                highMax = _currentRequest?.Mode == "antenna" ? DacHighMaxAntenna : DacHighMaxNormal;
             }
 
-            double currentValue = initialValue;
-            bool adjustHigh = false;
-            int step = 5;
-            int currentDirection = 0;
-            double lastError = double.MaxValue;
-            int noImprovementCount = 0;
-
-            for (int i = 0; i < MaxIterations; i++)
+            byte probeValue;
+            bool probeIncreased;
+            if (high < highMax)
             {
-                double error = request.TargetPhase - currentValue;
-
-                if (Math.Abs(error) <= PhaseTolerance)
-                {
-                    result.Success = true;
-                    result.Message = "相位收敛";
-                    result.Iterations = i + 1;
-                    result.FinalValue = currentValue;
-                    result.FinalXndHigh = xndHigh;
-                    result.FinalXndLow = xndLow;
-                    LogMessage?.Invoke($"相位校准完成: 目标={request.TargetPhase}, 实际={currentValue}, 迭代={i + 1}");
-                    return result;
-                }
-
-                step = CalculateStepSize(step, lastError, error, ref noImprovementCount, currentDirection);
-                currentDirection = (error * increaseDirection > 0) ? 1 : -1;
-                step = step * currentDirection;
-
-                LogMessage?.Invoke($"相位迭代 {i + 1}: 步长={step}, 上次误差={lastError:F2}, 当前误差={error:F2}");
-
-                if (!adjustHigh)
-                {
-                    int newXndLow = xndLow + step;
-
-                    if (increaseDirection > 0 && newXndLow > MAX_XND_LOW)
-                    {
-                        adjustHigh = true;
-                        xndHigh = (byte)Math.Min(MAX_DAC_HIGH_ANTENNA, Math.Max(MIN_CALIBRATION_VALUE, xndHigh + 1));
-                        xndLow = 0x00;
-                        LogMessage?.Invoke($"XND Low饱和，切换到High调整: High={xndHigh}, Low={xndLow}");
-                    }
-                    else if (increaseDirection < 0 && newXndLow < 0)
-                    {
-                        adjustHigh = true;
-                        xndHigh = (byte)Math.Min(MAX_DAC_HIGH_ANTENNA, Math.Max(MIN_CALIBRATION_VALUE, (int)xndHigh - 1));
-                        xndLow = MAX_XND_LOW;
-                        LogMessage?.Invoke($"XND Low饱和，切换到High调整: High={xndHigh}, Low={xndLow}");
-                    }
-                    else
-                    {
-                        xndLow = (byte)Math.Max(0, Math.Min(MAX_XND_LOW, newXndLow));
-                    }
-                }
-                else
-                {
-                    xndHigh = (byte)Math.Min(MAX_DAC_HIGH_ANTENNA, Math.Max(MIN_CALIBRATION_VALUE, xndHigh + step));
-
-                    if (increaseDirection > 0 && xndHigh >= MAX_DAC_HIGH_ANTENNA && xndLow >= MAX_XND_LOW)
-                    {
-                        LogMessage?.Invoke($"相位校准无法继续: 参数已到上限");
-                        break;
-                    }
-                    if (increaseDirection < 0 && xndHigh <= MIN_CALIBRATION_VALUE && xndLow <= 0)
-                    {
-                        LogMessage?.Invoke($"相位校准无法继续: 参数已到下限");
-                        break;
-                    }
-                }
-
-                if (addrXndHigh != 0)
-                {
-                    _tempSerialPort.WriteEEPROM(addrXndHigh, xndHigh);
-                    ParameterWritten?.Invoke("XndHigh", xndHigh);
-                }
-                if (addrXndLow != 0)
-                {
-                    _tempSerialPort.WriteEEPROM(addrXndLow, xndLow);
-                    ParameterWritten?.Invoke("XndLow", xndLow);
-                }
-
-                LogMessage?.Invoke($"相位迭代 {i + 1}: XND High={xndHigh}, XND Low={xndLow}, 误差={error:F2}");
-
-                await Task.Delay(PostWriteDelayMs);
-
-                _znb8.SelectTrace1();
-                await Task.Delay(100);
-                currentValue = _znb8.ReadTrace1Mark();
-                lastError = error;
+                probeValue = (byte)(high + 1);
+                probeIncreased = true;
             }
-
-            result.Success = false;
-            result.Message = "相位迭代超限";
-            result.Iterations = MaxIterations;
-            result.FinalValue = currentValue;
-            result.FinalXndHigh = xndHigh;
-            result.FinalXndLow = xndLow;
-
-            return result;
-        }
-
-        /// <summary>
-        /// 计算步长
-        /// 根据当前误差与上次误差的比较，动态调整迭代步长
-        /// 如果连续两次没有改善，则减小步长
-        /// </summary>
-        /// <param name="step">当前步长</param>
-        /// <param name="lastError">上次误差</param>
-        /// <param name="currentError">当前误差</param>
-        /// <param name="noImprovementCount">连续未改善次数 (引用)</param>
-        /// <param name="currentDirection">当前调整方向</param>
-        /// <returns>调整后的步长</returns>
-        private int CalculateStepSize(int step, double lastError, double currentError, ref int noImprovementCount, int currentDirection)
-        {
-            if (lastError != double.MaxValue && Math.Abs(currentError) >= Math.Abs(lastError))
+            else if (high > MinCalibrationValue)
             {
-                noImprovementCount++;
+                probeValue = (byte)(high - 1);
+                probeIncreased = false;
             }
             else
             {
-                noImprovementCount = 0;
+                LogMessage?.Invoke("方向探测失败：高字节已在边界，无法试探");
+                return 0;
             }
 
-            if (noImprovementCount >= 2)
+            if (!await WriteRegisterAsync(addrHigh, probeValue, highParam.ToString(), token))
             {
-                noImprovementCount = 0;
-                step = Math.Max(1, step - 1);
+                return 0;
             }
 
-            return step;
+            if (!await ApplyValuesAsync(token))
+            {
+                return 0;
+            }
+
+            await Task.Delay(IterationSettleDelayMs, token);
+
+            double probeValueMeasured = isAmplitude
+                ? await ReadAmplitudeAsync(token)
+                : await ReadPhaseAsync(token);
+
+            // 恢复原值
+            if (!await WriteRegisterAsync(addrHigh, high, highParam.ToString(), token) || !await ApplyValuesAsync(token))
+            {
+                return 0;
+            }
+
+            await Task.Delay(IterationSettleDelayMs, token);
+
+            double baseValue = isAmplitude
+                ? await ReadAmplitudeAsync(token)
+                : await ReadPhaseAsync(token);
+
+            double diff = probeValueMeasured - baseValue;
+
+            if (Math.Abs(diff) < 1e-9)
+            {
+                LogMessage?.Invoke("方向探测：测量值无变化，判定为探测失败");
+                return 0;
+            }
+
+            // 探测值增大时测量值增大 → 方向 +1；探测值减小时测量值减小 → 方向也是 +1
+            int direction = diff > 0 ? 1 : -1;
+            if (!probeIncreased)
+            {
+                direction = -direction;
+            }
+
+            LogMessage?.Invoke($"方向探测: 试探值测量={probeValueMeasured:F3}, 基准值测量={baseValue:F3}");
+            return direction;
+        }
+
+        /// <summary>
+        /// 写入一个校准量的高低字节
+        /// </summary>
+        private async Task<bool> WriteQuantityAsync(
+            CalibrationParameter highParam,
+            CalibrationParameter lowParam,
+            byte high,
+            byte low,
+            bool adjustLow,
+            CancellationToken token)
+        {
+            ushort addrHigh = ResolveAddressByParam(highParam);
+            ushort addrLow = ResolveAddressByParam(lowParam);
+
+            if (addrHigh == 0)
+            {
+                LogMessage?.Invoke("写入失败: 高字节地址无效");
+                return false;
+            }
+
+            if (!await WriteRegisterAsync(addrHigh, high, highParam.ToString(), token))
+            {
+                return false;
+            }
+
+            if (adjustLow && addrLow != 0)
+            {
+                if (!await WriteRegisterAsync(addrLow, low, lowParam.ToString(), token))
+                {
+                    return false;
+                }
+            }
+
+            // normal 模式同步写入 36dB 镜像地址，保持两个模式参数一致
+            if (WriteDb36Mirror && _currentRequest?.Mode == "normal")
+            {
+                ushort db36High = ResolveDb36Address(highParam);
+                if (db36High != 0)
+                {
+                    await WriteRegisterAsync(db36High, high, highParam.ToString() + "(36db)", token);
+                }
+
+                if (adjustLow && addrLow != 0)
+                {
+                    ushort db36Low = ResolveDb36Address(lowParam);
+                    if (db36Low != 0)
+                    {
+                        await WriteRegisterAsync(db36Low, low, lowParam.ToString() + "(36db)", token);
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 写入单个寄存器字节并校验
+        /// </summary>
+        private async Task<bool> WriteRegisterAsync(ushort address, byte value, string paramName, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+
+            bool success = await Task.Run(() => _tempSerialPort.WriteEEPROM(address, value));
+
+            if (!success)
+            {
+                LogMessage?.Invoke($"写入{paramName}失败: 地址0x{address:X4}, 值0x{value:X2}");
+                return false;
+            }
+
+            ParameterWritten?.Invoke(paramName, value);
+
+            if (VerifyAfterWrite)
+            {
+                byte? readBack = await Task.Run(() => _tempSerialPort.ReadEEPROM(address));
+                if (readBack.HasValue && readBack.Value != value)
+                {
+                    LogMessage?.Invoke($"写入{paramName}校验不一致: 地址0x{address:X4}, 写入0x{value:X2}, 读回0x{readBack.Value:X2}");
+                    return false;
+                }
+                if (!readBack.HasValue)
+                {
+                    LogMessage?.Invoke($"写入{paramName}读回校验失败: 地址0x{address:X4} 无法读取");
+                    return false;
+                }
+            }
+
+            LogMessage?.Invoke($"写入{paramName}: 地址0x{address:X4}, 值0x{value:X2}");
+            return true;
+        }
+
+        /// <summary>
+        /// 软复位 MCU 使 EEPROM 中的校准值生效
+        /// </summary>
+        private async Task<bool> ApplyValuesAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+
+            bool success = await Task.Run(() => _tempSerialPort.SoftReset());
+            if (!success)
+            {
+                LogMessage?.Invoke("MCU 软复位失败");
+                return false;
+            }
+
+            await Task.Delay(SoftResetDelayMs, token);
+            return true;
+        }
+
+        /// <summary>
+        /// 读取寄存器当前值，失败时回退到调用方给出的初值
+        /// </summary>
+        private async Task<byte> ReadRegisterAsync(ushort address, byte fallback, CancellationToken token)
+        {
+            if (address == 0)
+            {
+                return fallback;
+            }
+
+            token.ThrowIfCancellationRequested();
+
+            byte? value = await Task.Run(() => _tempSerialPort.ReadEEPROM(address));
+            return value ?? fallback;
+        }
+
+        /// <summary>
+        /// 读取幅度值（迹线2 / Trc2）
+        /// </summary>
+        private async Task<double> ReadAmplitudeAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return await Task.Run(() =>
+            {
+                _znb8.SelectTrace2();
+                return _znb8.ReadTrace2Mark();
+            });
+        }
+
+        /// <summary>
+        /// 读取相位值（迹线1 / Trc1）
+        /// </summary>
+        private async Task<double> ReadPhaseAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return await Task.Run(() =>
+            {
+                _znb8.SelectTrace1();
+                return _znb8.ReadTrace1Mark();
+            });
+        }
+
+        /// <summary>
+        /// 计算步长：|error| × 2，大误差与小误差分档限幅
+        /// </summary>
+        private static int CalculateStep(double absError, bool isAmplitude)
+        {
+            int step = (int)(absError * 2);
+            int maxStep = isAmplitude ? MAX_STEP_AMPLITUDE : MAX_STEP_PHASE;
+
+            if (absError > LARGE_ERROR_THRESHOLD)
+            {
+                // 大误差：快速逼近
+                return Math.Max(2, Math.Min(maxStep, step));
+            }
+
+            // 小误差：精调
+            return Math.Max(MIN_STEP, Math.Min(MAX_SMALL_STEP, step));
+        }
+
+        /// <summary>
+        /// 合并高低字节为 16 位值
+        /// </summary>
+        private static int Combine(byte high, byte low)
+        {
+            return (high << 8) | low;
+        }
+
+        /// <summary>
+        /// 字节钳制到 0-255
+        /// </summary>
+        private static byte ClampByte(int value)
+        {
+            return (byte)Math.Max(0, Math.Min(255, value));
+        }
+
+        /// <summary>
+        /// 解析指定参数在当前校准上下文中的 EEPROM 地址
+        /// </summary>
+        private ushort ResolveAddress(CalibrationRequest request, CalibrationParameter parameter)
+        {
+            return _addressResolver.GetAddress(
+                parameter, request.FrequencyIndex, request.TemperatureIndex, request.Channel, request.Mode);
+        }
+
+        /// <summary>
+        /// 解析指定参数的 36dB 镜像地址
+        /// </summary>
+        private ushort ResolveDb36Address(CalibrationParameter parameter)
+        {
+            if (_currentRequest == null)
+            {
+                return 0;
+            }
+
+            return _addressResolver.GetAddress(
+                parameter, _currentRequest.FrequencyIndex, _currentRequest.TemperatureIndex,
+                _currentRequest.Channel, _currentRequest.Mode, useDb36: true);
+        }
+
+        /// <summary>
+        /// 解析参数地址（依赖当前请求上下文）
+        /// </summary>
+        private ushort ResolveAddressByParam(CalibrationParameter parameter)
+        {
+            if (_currentRequest == null)
+            {
+                return 0;
+            }
+
+            return ResolveAddress(_currentRequest, parameter);
+        }
+
+        /// <summary>
+        /// 校验校准请求参数
+        /// </summary>
+        private bool ValidateRequest(CalibrationRequest request, out string error)
+        {
+            error = "";
+
+            int maxChannel = _channelMode == "CH8" ? 8 : 5;
+            if (request.Channel < 1 || request.Channel > maxChannel)
+            {
+                error = $"通道号超出范围 (1-{maxChannel}): {request.Channel}";
+                return false;
+            }
+
+            if (request.FrequencyIndex < 1 || request.FrequencyIndex > 4)
+            {
+                error = $"频点索引超出范围 (1-4): {request.FrequencyIndex}";
+                return false;
+            }
+
+            if (request.TemperatureIndex < 1 || request.TemperatureIndex > 31)
+            {
+                error = $"温度索引超出范围 (1-31): {request.TemperatureIndex}";
+                return false;
+            }
+
+            if (request.Mode != "normal" && request.Mode != "antenna")
+            {
+                error = $"未知校准模式: {request.Mode}";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 获取本次校准使用的误差阈值
+        /// </summary>
+        private double GetThreshold(CalibrationRequest request)
+        {
+            if (request.ErrorThreshold > 0)
+            {
+                return request.ErrorThreshold;
+            }
+
+            return Math.Max(AmplitudeTolerance, PhaseTolerance);
         }
     }
 }

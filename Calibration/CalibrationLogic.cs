@@ -129,6 +129,16 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
+        /// 获取指定索引的校准地址 (十进制)
+        /// </summary>
+        /// <param name="index">地址索引</param>
+        /// <returns>十进制地址值</returns>
+        public int GetNormalAddressDecimal(int index)
+        {
+            return _addressCalculator.GetNormalAddressDecimal(index);
+        }
+
+        /// <summary>
         /// 解析地址字符串为ushort
         /// </summary>
         /// <param name="addressStr">地址字符串</param>
@@ -190,6 +200,16 @@ namespace 五通道自动测试.Calibration
         public string GetAntennaAddress(int index)
         {
             return _addressCalculator.GetAntennaAddress(index);
+        }
+
+        /// <summary>
+        /// 获取指定索引的天线模式校准地址 (十进制)
+        /// </summary>
+        /// <param name="index">地址索引</param>
+        /// <returns>十进制地址值</returns>
+        public int GetAntennaAddressDecimal(int index)
+        {
+            return _addressCalculator.GetAntennaAddressDecimal(index);
         }
         
         /// <summary>

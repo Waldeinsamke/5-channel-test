@@ -181,7 +181,7 @@ namespace 五通道自动测试
             // label1
             // 
             label1.AutoSize = true;
-            label1.Location = new Point(779, 95);
+            label1.Location = new Point(778, 96);
             label1.Name = "label1";
             label1.Size = new Size(69, 20);
             label1.TabIndex = 23;
@@ -345,12 +345,12 @@ namespace 五通道自动测试
             // lblCableLoss
             // 
             lblCableLoss.AutoSize = true;
-            lblCableLoss.Location = new Point(621, 95);
+            lblCableLoss.Location = new Point(596, 96);
             lblCableLoss.Margin = new Padding(4, 0, 4, 0);
             lblCableLoss.Name = "lblCableLoss";
-            lblCableLoss.Size = new Size(39, 20);
+            lblCableLoss.Size = new Size(69, 20);
             lblCableLoss.TabIndex = 10;
-            lblCableLoss.Text = "线损";
+            lblCableLoss.Text = "输入损耗";
             // 
             // txtCableLoss
             // 
@@ -365,12 +365,12 @@ namespace 五通道自动测试
             // lblBoardSerialPort
             // 
             lblBoardSerialPort.AutoSize = true;
-            lblBoardSerialPort.Location = new Point(621, 50);
+            lblBoardSerialPort.Location = new Point(581, 51);
             lblBoardSerialPort.Margin = new Padding(4, 0, 4, 0);
             lblBoardSerialPort.Name = "lblBoardSerialPort";
-            lblBoardSerialPort.Size = new Size(39, 20);
+            lblBoardSerialPort.Size = new Size(84, 20);
             lblBoardSerialPort.TabIndex = 12;
-            lblBoardSerialPort.Text = "串口";
+            lblBoardSerialPort.Text = "控制板串口";
             // 
             // cbSerialPort
             // 

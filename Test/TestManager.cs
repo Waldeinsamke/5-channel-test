@@ -121,12 +121,12 @@ namespace 五通道自动测试.Test
                 { "带内增益波动测试", new TestItem
                     {
                         Name = "带内增益波动测试",
-                        Description = "测量通道在5MHz带宽内的增益平坦度",
+                        Description = "测量通道在8MHz带宽内的增益平坦度",
                         StandardValue = 0.0,
                         Unit = "dB",
                         ComparisonType = "",
                         TestFrequency = 3330.0,
-                        TestBandwidth = 5.0
+                        TestBandwidth = 8.0
                     }
                 },
                 { "镜像抑制测试", new TestItem
@@ -619,7 +619,7 @@ namespace 五通道自动测试.Test
         }
         
         /// <summary>
-        /// 执行带内增益波动测试（5MHz带宽内增益平坦度）
+        /// 执行带内增益波动测试（8MHz带宽内增益平坦度）
         /// </summary>
         /// <param name="channel">通道号</param>
         /// <param name="testItem">测试项</param>
@@ -629,12 +629,12 @@ namespace 五通道自动测试.Test
             // 1. 重置所有仪表
             _instrumentManager.ResetAll();
             
-            // 2. 频谱仪设置：Center 70MHz，Span 5MHz，MAX HOLD模式
-            _instrumentManager.SpectrumAnalyzer.SetFrequencySpan(70, 5);
+            // 2. 频谱仪设置：Center 70MHz，Span 8MHz，MAX HOLD模式
+            _instrumentManager.SpectrumAnalyzer.SetFrequencySpan(70, 8);
             _instrumentManager.SpectrumAnalyzer.SetReferenceLevel(20);
             _instrumentManager.SpectrumAnalyzer.SetMaxHold(true);
             _instrumentManager.SpectrumAnalyzer.SetResolutionBandwidth(100);
-            LogGenerated?.Invoke(this, "频谱仪已设置：Center 70MHz，Span 5MHz，MAX HOLD");
+            LogGenerated?.Invoke(this, "频谱仪已设置：Center 70MHz，Span 8MHz，MAX HOLD");
             
             // 3. 信号源初始化设置
             _instrumentManager.SignalGenerator.EnableModulation(false);
@@ -655,10 +655,10 @@ namespace 五通道自动测试.Test
                 
                 // 5. 设置信号源扫描模式
                 _instrumentManager.SignalGenerator.SetFrequencyModeSweep();
-                _instrumentManager.SignalGenerator.SetSweepStartFrequency((frequency - 3) * 1e6);
-                _instrumentManager.SignalGenerator.SetSweepStopFrequency((frequency + 3) * 1e6);
+                _instrumentManager.SignalGenerator.SetSweepStartFrequency((frequency - 4) * 1e6);
+                _instrumentManager.SignalGenerator.SetSweepStopFrequency((frequency + 4) * 1e6);
                 _instrumentManager.SignalGenerator.SetSweepPoints(600);
-                LogGenerated?.Invoke(this, $"信号源已设置：扫描{frequency-3}~{frequency+3}MHz，200点");
+                LogGenerated?.Invoke(this, $"信号源已设置：扫描{frequency-4}~{frequency+4}MHz，200点");
                 
                 // 6. 发送工装板频率切换命令
                 _instrumentManager.SendFrequencyCommand(frequency);

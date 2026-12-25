@@ -652,7 +652,11 @@ namespace 五通道自动测试.Calibration
                 btnDownDacLow,
                 lblDacLow,
                 read2,
-                write2);
+                write2,
+                txtCalXtalHigh,
+                txtCalXtalLow,
+                lblAddrXtalHigh,
+                lblAddrXtalLow);
 
             // 绑定温度范围下拉框选择事件
             comboBoxtemp.SelectedIndexChanged += comboBoxtemp_SelectedIndexChanged;
@@ -680,6 +684,8 @@ namespace 五通道自动测试.Calibration
             write2.Click += write2_Click;
             write3.Click += write3_Click;
             write4.Click += write4_Click;
+            write5.Click += write5_Click;
+            write6.Click += write6_Click;
 
             // 绑定模式选择控件事件
             normal.CheckedChanged += Mode_CheckedChanged;
@@ -754,6 +760,22 @@ namespace 五通道自动测试.Calibration
             btnDownXndLow.MouseDown += (s, e) => StartLongPress(txtCalXndLow, -1);
             btnDownXndLow.MouseUp += (s, e) => StopLongPress();
             btnDownXndLow.MouseLeave += (s, e) => StopLongPress();
+
+            // 绑定晶振 High上下箭头按钮的长按事件
+            btnUpXtalHigh.MouseDown += (s, e) => StartLongPress(txtCalXtalHigh, 1);
+            btnUpXtalHigh.MouseUp += (s, e) => StopLongPress();
+            btnUpXtalHigh.MouseLeave += (s, e) => StopLongPress();
+            btnDownXtalHigh.MouseDown += (s, e) => StartLongPress(txtCalXtalHigh, -1);
+            btnDownXtalHigh.MouseUp += (s, e) => StopLongPress();
+            btnDownXtalHigh.MouseLeave += (s, e) => StopLongPress();
+
+            // 绑定晶振 Low上下箭头按钮的长按事件
+            btnUpXtalLow.MouseDown += (s, e) => StartLongPress(txtCalXtalLow, 1);
+            btnUpXtalLow.MouseUp += (s, e) => StopLongPress();
+            btnUpXtalLow.MouseLeave += (s, e) => StopLongPress();
+            btnDownXtalLow.MouseDown += (s, e) => StartLongPress(txtCalXtalLow, -1);
+            btnDownXtalLow.MouseUp += (s, e) => StopLongPress();
+            btnDownXtalLow.MouseLeave += (s, e) => StopLongPress();
 
             // 绑定inLoss文本框事件
             inLoss.TextChanged += inLoss_TextChanged;
@@ -1368,6 +1390,15 @@ namespace 五通道自动测试.Calibration
                         totalReadCount += 3;
                     }
 
+                    // 晶振地址与频点无关，只读一次当前温度区间
+                    ushort addrXtalHigh = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXtalHigh);
+                    _temperatureSerialPortManager.ReadEEPROM(addrXtalHigh);
+
+                    ushort addrXtalLow = _calibrationUIUpdater.GetCurrentAddressForControl(txtCalXtalLow);
+                    _temperatureSerialPortManager.ReadEEPROM(addrXtalLow);
+
+                    totalReadCount += 2;
+
                     LogMessage($"读取完成，共读取 {totalReadCount} 个参数");
                 }
                 catch (System.Exception ex)
@@ -1524,6 +1555,22 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
+        /// read5按钮点击事件，读取txtCalXtalHigh对应的校准值
+        /// </summary>
+        private void read5_Click(object sender, EventArgs e)
+        {
+            ReadCalibrationParameter(sender, txtCalXtalHigh, "晶振high");
+        }
+
+        /// <summary>
+        /// read6按钮点击事件，读取txtCalXtalLow对应的校准值
+        /// </summary>
+        private void read6_Click(object sender, EventArgs e)
+        {
+            ReadCalibrationParameter(sender, txtCalXtalLow, "晶振low");
+        }
+
+        /// <summary>
         /// 通用校准参数写入方法
         /// A207B 新协议流程：写正常模式地址 → 写36db地址 → MCU软复位 → 等待生效 → 读回校验
         /// </summary>
@@ -1603,6 +1650,12 @@ namespace 五通道自动测试.Calibration
             {
                 // DAClow在A208中已弃用
                 if (targetTextBox == txtCalDacLow)
+                {
+                    return;
+                }
+
+                // 晶振校准无36db对应地址
+                if (targetTextBox == txtCalXtalHigh || targetTextBox == txtCalXtalLow)
                 {
                     return;
                 }
@@ -1694,6 +1747,22 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
+        /// write5按钮点击事件，写入txtCalXtalHigh对应的校准值
+        /// </summary>
+        private void write5_Click(object sender, EventArgs e)
+        {
+            WriteCalibrationParameter(sender, txtCalXtalHigh, "晶振high");
+        }
+
+        /// <summary>
+        /// write6按钮点击事件，写入txtCalXtalLow对应的校准值
+        /// </summary>
+        private void write6_Click(object sender, EventArgs e)
+        {
+            WriteCalibrationParameter(sender, txtCalXtalLow, "晶振low");
+        }
+
+        /// <summary>
         /// EEPROM数据接收事件处理方法
         /// 当收到EEPROM响应时触发，更新对应的文本框
         /// </summary>
@@ -1779,6 +1848,38 @@ namespace 五通道自动测试.Calibration
         private void btnDownXndLow_Click(object sender, EventArgs e)
         {
             _calibrationUIUpdater.AdjustNumericValue(txtCalXndLow, -1);
+        }
+
+        /// <summary>
+        /// 晶振high上箭头按钮点击事件
+        /// </summary>
+        private void btnUpXtalHigh_Click(object sender, EventArgs e)
+        {
+            _calibrationUIUpdater.AdjustNumericValue(txtCalXtalHigh, 1);
+        }
+
+        /// <summary>
+        /// 晶振high下箭头按钮点击事件
+        /// </summary>
+        private void btnDownXtalHigh_Click(object sender, EventArgs e)
+        {
+            _calibrationUIUpdater.AdjustNumericValue(txtCalXtalHigh, -1);
+        }
+
+        /// <summary>
+        /// 晶振low上箭头按钮点击事件
+        /// </summary>
+        private void btnUpXtalLow_Click(object sender, EventArgs e)
+        {
+            _calibrationUIUpdater.AdjustNumericValue(txtCalXtalLow, 1);
+        }
+
+        /// <summary>
+        /// 晶振low下箭头按钮点击事件
+        /// </summary>
+        private void btnDownXtalLow_Click(object sender, EventArgs e)
+        {
+            _calibrationUIUpdater.AdjustNumericValue(txtCalXtalLow, -1);
         }
 
         /// <summary>
@@ -2262,10 +2363,14 @@ namespace 五通道自动测试.Calibration
                 write2.Enabled = false;
                 write3.Enabled = false;
                 write4.Enabled = false;
+                write5.Enabled = false;
+                write6.Enabled = false;
                 read1.Enabled = false;
                 read2.Enabled = false;
                 read3.Enabled = false;
                 read4.Enabled = false;
+                read5.Enabled = false;
+                read6.Enabled = false;
                 ultraWork.Enabled = false;
                 ultraWork2.Enabled = false;
                 startPhase.Enabled = false;
@@ -2284,10 +2389,14 @@ namespace 五通道自动测试.Calibration
                 write2.Enabled = _write2WasEnabled;
                 write3.Enabled = true;
                 write4.Enabled = true;
+                write5.Enabled = true;
+                write6.Enabled = true;
                 read1.Enabled = true;
                 read2.Enabled = _read2WasEnabled;
                 read3.Enabled = true;
                 read4.Enabled = true;
+                read5.Enabled = true;
+                read6.Enabled = true;
                 ultraWork.Enabled = true;
                 ultraWork2.Enabled = true;
                 startPhase.Enabled = true;

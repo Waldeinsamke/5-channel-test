@@ -55,6 +55,20 @@ namespace 五通道自动测试.Calibration
             txtCalXndLow = new TextBox();
             btnDownDacHigh = new Button();
             read1 = new Button();
+            lblXtalHigh = new Label();
+            lblAddrXtalHigh = new Label();
+            txtCalXtalHigh = new TextBox();
+            btnUpXtalHigh = new Button();
+            btnDownXtalHigh = new Button();
+            write5 = new Button();
+            read5 = new Button();
+            lblXtalLow = new Label();
+            lblAddrXtalLow = new Label();
+            txtCalXtalLow = new TextBox();
+            btnUpXtalLow = new Button();
+            btnDownXtalLow = new Button();
+            write6 = new Button();
+            read6 = new Button();
             menuStrip1 = new MenuStrip();
             常温测试ToolStripMenuItem = new ToolStripMenuItem();
             温箱控制ToolStripMenuItem = new ToolStripMenuItem();
@@ -238,6 +252,20 @@ namespace 五通道自动测试.Calibration
             gbParameters.Controls.Add(txtCalXndLow);
             gbParameters.Controls.Add(btnDownDacHigh);
             gbParameters.Controls.Add(read1);
+            gbParameters.Controls.Add(lblXtalHigh);
+            gbParameters.Controls.Add(lblAddrXtalHigh);
+            gbParameters.Controls.Add(txtCalXtalHigh);
+            gbParameters.Controls.Add(btnUpXtalHigh);
+            gbParameters.Controls.Add(btnDownXtalHigh);
+            gbParameters.Controls.Add(write5);
+            gbParameters.Controls.Add(read5);
+            gbParameters.Controls.Add(lblXtalLow);
+            gbParameters.Controls.Add(lblAddrXtalLow);
+            gbParameters.Controls.Add(txtCalXtalLow);
+            gbParameters.Controls.Add(btnUpXtalLow);
+            gbParameters.Controls.Add(btnDownXtalLow);
+            gbParameters.Controls.Add(write6);
+            gbParameters.Controls.Add(read6);
             gbParameters.Location = new Point(192, 73);
             gbParameters.Margin = new Padding(4);
             gbParameters.Name = "gbParameters";
@@ -249,7 +277,7 @@ namespace 五通道自动测试.Calibration
             // 
             // write4
             // 
-            write4.Location = new Point(448, 259);
+            write4.Location = new Point(448, 245);
             write4.Name = "write4";
             write4.Size = new Size(30, 30);
             write4.TabIndex = 25;
@@ -258,7 +286,7 @@ namespace 五通道自动测试.Calibration
             // 
             // read4
             // 
-            read4.Location = new Point(484, 259);
+            read4.Location = new Point(484, 245);
             read4.Name = "read4";
             read4.Size = new Size(30, 30);
             read4.TabIndex = 24;
@@ -268,7 +296,7 @@ namespace 五通道自动测试.Calibration
             // 
             // write3
             // 
-            write3.Location = new Point(448, 188);
+            write3.Location = new Point(448, 174);
             write3.Name = "write3";
             write3.Size = new Size(30, 30);
             write3.TabIndex = 23;
@@ -277,7 +305,7 @@ namespace 五通道自动测试.Calibration
             // 
             // read3
             // 
-            read3.Location = new Point(484, 188);
+            read3.Location = new Point(484, 174);
             read3.Name = "read3";
             read3.Size = new Size(30, 30);
             read3.TabIndex = 22;
@@ -287,7 +315,7 @@ namespace 五通道自动测试.Calibration
             // 
             // write2
             // 
-            write2.Location = new Point(448, 119);
+            write2.Location = new Point(448, 105);
             write2.Name = "write2";
             write2.Size = new Size(30, 30);
             write2.TabIndex = 21;
@@ -296,7 +324,7 @@ namespace 五通道自动测试.Calibration
             // 
             // read2
             // 
-            read2.Location = new Point(484, 118);
+            read2.Location = new Point(484, 104);
             read2.Name = "read2";
             read2.Size = new Size(30, 30);
             read2.TabIndex = 20;
@@ -308,7 +336,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblDacLow.Anchor = AnchorStyles.Left;
             lblDacLow.AutoSize = true;
-            lblDacLow.Location = new Point(137, 124);
+            lblDacLow.Location = new Point(137, 110);
             lblDacLow.Name = "lblDacLow";
             lblDacLow.Size = new Size(67, 20);
             lblDacLow.TabIndex = 1;
@@ -317,7 +345,7 @@ namespace 五通道自动测试.Calibration
             // btnDownXndLow
             // 
             btnDownXndLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnDownXndLow.Location = new Point(415, 276);
+            btnDownXndLow.Location = new Point(415, 262);
             btnDownXndLow.Name = "btnDownXndLow";
             btnDownXndLow.Size = new Size(24, 24);
             btnDownXndLow.TabIndex = 19;
@@ -329,7 +357,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblXndHigh.Anchor = AnchorStyles.Left;
             lblXndHigh.AutoSize = true;
-            lblXndHigh.Location = new Point(119, 193);
+            lblXndHigh.Location = new Point(119, 179);
             lblXndHigh.Name = "lblXndHigh";
             lblXndHigh.Size = new Size(110, 20);
             lblXndHigh.TabIndex = 2;
@@ -338,7 +366,7 @@ namespace 五通道自动测试.Calibration
             // btnUpXndLow
             // 
             btnUpXndLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnUpXndLow.Location = new Point(415, 252);
+            btnUpXndLow.Location = new Point(415, 238);
             btnUpXndLow.Name = "btnUpXndLow";
             btnUpXndLow.Size = new Size(24, 24);
             btnUpXndLow.TabIndex = 18;
@@ -350,7 +378,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblXndLow.Anchor = AnchorStyles.Left;
             lblXndLow.AutoSize = true;
-            lblXndLow.Location = new Point(119, 264);
+            lblXndLow.Location = new Point(119, 250);
             lblXndLow.Name = "lblXndLow";
             lblXndLow.Size = new Size(104, 20);
             lblXndLow.TabIndex = 3;
@@ -360,7 +388,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblDacHigh.Anchor = AnchorStyles.Left;
             lblDacHigh.AutoSize = true;
-            lblDacHigh.Location = new Point(137, 60);
+            lblDacHigh.Location = new Point(137, 46);
             lblDacHigh.Name = "lblDacHigh";
             lblDacHigh.Size = new Size(73, 20);
             lblDacHigh.TabIndex = 0;
@@ -369,7 +397,7 @@ namespace 五通道自动测试.Calibration
             // btnUpXndHigh
             // 
             btnUpXndHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnUpXndHigh.Location = new Point(415, 181);
+            btnUpXndHigh.Location = new Point(415, 167);
             btnUpXndHigh.Name = "btnUpXndHigh";
             btnUpXndHigh.Size = new Size(24, 24);
             btnUpXndHigh.TabIndex = 16;
@@ -381,7 +409,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblAddrDacLow.Anchor = AnchorStyles.Left;
             lblAddrDacLow.AutoSize = true;
-            lblAddrDacLow.Location = new Point(242, 124);
+            lblAddrDacLow.Location = new Point(242, 110);
             lblAddrDacLow.Name = "lblAddrDacLow";
             lblAddrDacLow.Size = new Size(62, 20);
             lblAddrDacLow.TabIndex = 5;
@@ -390,7 +418,7 @@ namespace 五通道自动测试.Calibration
             // txtCalDacHigh
             // 
             txtCalDacHigh.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            txtCalDacHigh.Location = new Point(317, 53);
+            txtCalDacHigh.Location = new Point(317, 39);
             txtCalDacHigh.Name = "txtCalDacHigh";
             txtCalDacHigh.Size = new Size(88, 27);
             txtCalDacHigh.TabIndex = 8;
@@ -399,7 +427,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblAddrXndHigh.Anchor = AnchorStyles.Left;
             lblAddrXndHigh.AutoSize = true;
-            lblAddrXndHigh.Location = new Point(242, 193);
+            lblAddrXndHigh.Location = new Point(242, 179);
             lblAddrXndHigh.Name = "lblAddrXndHigh";
             lblAddrXndHigh.Size = new Size(62, 20);
             lblAddrXndHigh.TabIndex = 6;
@@ -409,7 +437,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblAddrXndLow.Anchor = AnchorStyles.Left;
             lblAddrXndLow.AutoSize = true;
-            lblAddrXndLow.Location = new Point(242, 264);
+            lblAddrXndLow.Location = new Point(242, 250);
             lblAddrXndLow.Name = "lblAddrXndLow";
             lblAddrXndLow.Size = new Size(62, 20);
             lblAddrXndLow.TabIndex = 7;
@@ -418,7 +446,7 @@ namespace 五通道自动测试.Calibration
             // btnDownDacLow
             // 
             btnDownDacLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnDownDacLow.Location = new Point(415, 136);
+            btnDownDacLow.Location = new Point(415, 122);
             btnDownDacLow.Name = "btnDownDacLow";
             btnDownDacLow.Size = new Size(24, 24);
             btnDownDacLow.TabIndex = 15;
@@ -430,7 +458,7 @@ namespace 五通道自动测试.Calibration
             // 
             lblAddrDacHigh.Anchor = AnchorStyles.Left;
             lblAddrDacHigh.AutoSize = true;
-            lblAddrDacHigh.Location = new Point(242, 60);
+            lblAddrDacHigh.Location = new Point(242, 46);
             lblAddrDacHigh.Name = "lblAddrDacHigh";
             lblAddrDacHigh.Size = new Size(62, 20);
             lblAddrDacHigh.TabIndex = 4;
@@ -439,7 +467,7 @@ namespace 五通道自动测试.Calibration
             // btnDownXndHigh
             // 
             btnDownXndHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnDownXndHigh.Location = new Point(415, 205);
+            btnDownXndHigh.Location = new Point(415, 191);
             btnDownXndHigh.Name = "btnDownXndHigh";
             btnDownXndHigh.Size = new Size(24, 24);
             btnDownXndHigh.TabIndex = 17;
@@ -450,7 +478,7 @@ namespace 五通道自动测试.Calibration
             // btnUpDacLow
             // 
             btnUpDacLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnUpDacLow.Location = new Point(415, 112);
+            btnUpDacLow.Location = new Point(415, 98);
             btnUpDacLow.Name = "btnUpDacLow";
             btnUpDacLow.Size = new Size(24, 24);
             btnUpDacLow.TabIndex = 14;
@@ -461,7 +489,7 @@ namespace 五通道自动测试.Calibration
             // btnUpDacHigh
             // 
             btnUpDacHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnUpDacHigh.Location = new Point(415, 44);
+            btnUpDacHigh.Location = new Point(415, 30);
             btnUpDacHigh.Name = "btnUpDacHigh";
             btnUpDacHigh.Size = new Size(24, 24);
             btnUpDacHigh.TabIndex = 12;
@@ -472,7 +500,7 @@ namespace 五通道自动测试.Calibration
             // txtCalDacLow
             // 
             txtCalDacLow.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            txtCalDacLow.Location = new Point(317, 121);
+            txtCalDacLow.Location = new Point(317, 107);
             txtCalDacLow.Name = "txtCalDacLow";
             txtCalDacLow.Size = new Size(88, 27);
             txtCalDacLow.TabIndex = 9;
@@ -480,14 +508,14 @@ namespace 五通道自动测试.Calibration
             // txtCalXndHigh
             // 
             txtCalXndHigh.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            txtCalXndHigh.Location = new Point(317, 190);
+            txtCalXndHigh.Location = new Point(317, 176);
             txtCalXndHigh.Name = "txtCalXndHigh";
             txtCalXndHigh.Size = new Size(88, 27);
             txtCalXndHigh.TabIndex = 10;
             // 
             // write1
             // 
-            write1.Location = new Point(448, 51);
+            write1.Location = new Point(448, 37);
             write1.Name = "write1";
             write1.Size = new Size(30, 30);
             write1.TabIndex = 2;
@@ -497,7 +525,7 @@ namespace 五通道自动测试.Calibration
             // txtCalXndLow
             // 
             txtCalXndLow.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            txtCalXndLow.Location = new Point(317, 261);
+            txtCalXndLow.Location = new Point(317, 247);
             txtCalXndLow.Name = "txtCalXndLow";
             txtCalXndLow.Size = new Size(88, 27);
             txtCalXndLow.TabIndex = 11;
@@ -505,7 +533,7 @@ namespace 五通道自动测试.Calibration
             // btnDownDacHigh
             // 
             btnDownDacHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
-            btnDownDacHigh.Location = new Point(415, 68);
+            btnDownDacHigh.Location = new Point(415, 54);
             btnDownDacHigh.Name = "btnDownDacHigh";
             btnDownDacHigh.Size = new Size(24, 24);
             btnDownDacHigh.TabIndex = 13;
@@ -515,13 +543,151 @@ namespace 五通道自动测试.Calibration
             // 
             // read1
             // 
-            read1.Location = new Point(484, 50);
+            read1.Location = new Point(484, 36);
             read1.Name = "read1";
             read1.Size = new Size(30, 30);
             read1.TabIndex = 1;
             read1.Text = "读";
             read1.UseVisualStyleBackColor = true;
             read1.Click += read1_Click;
+            // 
+            // lblXtalHigh
+            // 
+            lblXtalHigh.Anchor = AnchorStyles.Left;
+            lblXtalHigh.AutoSize = true;
+            lblXtalHigh.Location = new Point(137, 321);
+            lblXtalHigh.Name = "lblXtalHigh";
+            lblXtalHigh.Size = new Size(71, 20);
+            lblXtalHigh.TabIndex = 26;
+            lblXtalHigh.Text = "晶振high";
+            // 
+            // lblAddrXtalHigh
+            // 
+            lblAddrXtalHigh.Anchor = AnchorStyles.Left;
+            lblAddrXtalHigh.AutoSize = true;
+            lblAddrXtalHigh.Location = new Point(242, 321);
+            lblAddrXtalHigh.Name = "lblAddrXtalHigh";
+            lblAddrXtalHigh.Size = new Size(62, 20);
+            lblAddrXtalHigh.TabIndex = 27;
+            lblAddrXtalHigh.Text = "0x0000";
+            // 
+            // txtCalXtalHigh
+            // 
+            txtCalXtalHigh.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            txtCalXtalHigh.Location = new Point(317, 318);
+            txtCalXtalHigh.Name = "txtCalXtalHigh";
+            txtCalXtalHigh.Size = new Size(88, 27);
+            txtCalXtalHigh.TabIndex = 28;
+            // 
+            // btnUpXtalHigh
+            // 
+            btnUpXtalHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
+            btnUpXtalHigh.Location = new Point(415, 309);
+            btnUpXtalHigh.Name = "btnUpXtalHigh";
+            btnUpXtalHigh.Size = new Size(24, 24);
+            btnUpXtalHigh.TabIndex = 29;
+            btnUpXtalHigh.Text = "↑";
+            btnUpXtalHigh.UseVisualStyleBackColor = true;
+            btnUpXtalHigh.Click += btnUpXtalHigh_Click;
+            // 
+            // btnDownXtalHigh
+            // 
+            btnDownXtalHigh.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
+            btnDownXtalHigh.Location = new Point(415, 333);
+            btnDownXtalHigh.Name = "btnDownXtalHigh";
+            btnDownXtalHigh.Size = new Size(24, 24);
+            btnDownXtalHigh.TabIndex = 30;
+            btnDownXtalHigh.Text = "↓";
+            btnDownXtalHigh.UseVisualStyleBackColor = true;
+            btnDownXtalHigh.Click += btnDownXtalHigh_Click;
+            // 
+            // write5
+            // 
+            write5.Location = new Point(448, 316);
+            write5.Name = "write5";
+            write5.Size = new Size(30, 30);
+            write5.TabIndex = 31;
+            write5.Text = "写";
+            write5.UseVisualStyleBackColor = true;
+            // 
+            // read5
+            // 
+            read5.Location = new Point(484, 316);
+            read5.Name = "read5";
+            read5.Size = new Size(30, 30);
+            read5.TabIndex = 32;
+            read5.Text = "读";
+            read5.UseVisualStyleBackColor = true;
+            read5.Click += read5_Click;
+            // 
+            // lblXtalLow
+            // 
+            lblXtalLow.Anchor = AnchorStyles.Left;
+            lblXtalLow.AutoSize = true;
+            lblXtalLow.Location = new Point(137, 399);
+            lblXtalLow.Name = "lblXtalLow";
+            lblXtalLow.Size = new Size(65, 20);
+            lblXtalLow.TabIndex = 33;
+            lblXtalLow.Text = "晶振low";
+            // 
+            // lblAddrXtalLow
+            // 
+            lblAddrXtalLow.Anchor = AnchorStyles.Left;
+            lblAddrXtalLow.AutoSize = true;
+            lblAddrXtalLow.Location = new Point(242, 399);
+            lblAddrXtalLow.Name = "lblAddrXtalLow";
+            lblAddrXtalLow.Size = new Size(62, 20);
+            lblAddrXtalLow.TabIndex = 34;
+            lblAddrXtalLow.Text = "0x0000";
+            // 
+            // txtCalXtalLow
+            // 
+            txtCalXtalLow.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            txtCalXtalLow.Location = new Point(317, 389);
+            txtCalXtalLow.Name = "txtCalXtalLow";
+            txtCalXtalLow.Size = new Size(88, 27);
+            txtCalXtalLow.TabIndex = 35;
+            // 
+            // btnUpXtalLow
+            // 
+            btnUpXtalLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
+            btnUpXtalLow.Location = new Point(415, 380);
+            btnUpXtalLow.Name = "btnUpXtalLow";
+            btnUpXtalLow.Size = new Size(24, 24);
+            btnUpXtalLow.TabIndex = 36;
+            btnUpXtalLow.Text = "↑";
+            btnUpXtalLow.UseVisualStyleBackColor = true;
+            btnUpXtalLow.Click += btnUpXtalLow_Click;
+            // 
+            // btnDownXtalLow
+            // 
+            btnDownXtalLow.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 134);
+            btnDownXtalLow.Location = new Point(415, 411);
+            btnDownXtalLow.Name = "btnDownXtalLow";
+            btnDownXtalLow.Size = new Size(24, 24);
+            btnDownXtalLow.TabIndex = 37;
+            btnDownXtalLow.Text = "↓";
+            btnDownXtalLow.UseVisualStyleBackColor = true;
+            btnDownXtalLow.Click += btnDownXtalLow_Click;
+            // 
+            // write6
+            // 
+            write6.Location = new Point(448, 387);
+            write6.Name = "write6";
+            write6.Size = new Size(30, 30);
+            write6.TabIndex = 38;
+            write6.Text = "写";
+            write6.UseVisualStyleBackColor = true;
+            // 
+            // read6
+            // 
+            read6.Location = new Point(484, 387);
+            read6.Name = "read6";
+            read6.Size = new Size(30, 30);
+            read6.TabIndex = 39;
+            read6.Text = "读";
+            read6.UseVisualStyleBackColor = true;
+            read6.Click += read6_Click;
             // 
             // menuStrip1
             // 
@@ -1006,5 +1172,19 @@ namespace 五通道自动测试.Calibration
         private CheckBox chkRFOut;
         private TextBox inLoss;
         private Button getTemp;
+        private Label lblXtalHigh;
+        private Label lblAddrXtalHigh;
+        private TextBox txtCalXtalHigh;
+        private Button btnUpXtalHigh;
+        private Button btnDownXtalHigh;
+        private Button write5;
+        private Button read5;
+        private Label lblXtalLow;
+        private Label lblAddrXtalLow;
+        private TextBox txtCalXtalLow;
+        private Button btnUpXtalLow;
+        private Button btnDownXtalLow;
+        private Button write6;
+        private Button read6;
     }
 }

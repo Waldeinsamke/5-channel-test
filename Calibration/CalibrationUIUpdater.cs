@@ -26,6 +26,32 @@ namespace 五通道自动测试.Calibration
         private ComboBox _comboBoxtemp;
         private Label _labeltemp;
 
+        // 晶振校准控件
+        private TextBox _txtCalXtalHigh;
+        private TextBox _txtCalXtalLow;
+        private Label _lblAddrXtalHigh;
+        private Label _lblAddrXtalLow;
+
+        // 晶振校准地址表（硬编码），索引与温度范围下拉框 0-15 一一对应
+        private static readonly ushort[] XtalHighAddresses = new ushort[]
+        {
+            0x09B6, 0x09C5, 0x09E3, 0x0A01,
+            0x0A1F, 0x0A3D, 0x0A5B, 0x0A79,
+            0x0A97, 0x0AB5, 0x0AD3, 0x0AF1,
+            0x0B0F, 0x0B2D, 0x0B4B, 0x0B69
+        };
+
+        private static readonly ushort[] XtalLowAddresses = new ushort[]
+        {
+            0x09B7, 0x09C6, 0x09E4, 0x0A02,
+            0x0A20, 0x0A3E, 0x0A5C, 0x0A7A,
+            0x0A98, 0x0AB6, 0x0AD4, 0x0AF2,
+            0x0B10, 0x0B2E, 0x0B4C, 0x0B6A
+        };
+
+        // 当前温度范围下拉框索引（晶振地址只与温度区间有关）
+        private int _temperatureComboIndex = 0;
+
         // DACLow相关控件（用于天线模式禁用）
         private Button _btnUpDacLow;
         private Button _btnDownDacLow;
@@ -138,6 +164,10 @@ namespace 五通道自动测试.Calibration
         /// <param name="lblDacLow">DACLow标签</param>
         /// <param name="read2">读取按钮2</param>
         /// <param name="write2">写入按钮2</param>
+        /// <param name="txtCalXtalHigh">晶振高位文本框</param>
+        /// <param name="txtCalXtalLow">晶振低位文本框</param>
+        /// <param name="lblAddrXtalHigh">晶振高位地址标签</param>
+        /// <param name="lblAddrXtalLow">晶振低位地址标签</param>
         public void InitializeControls(
             TextBox txtCalDacHigh,
             TextBox txtCalDacLow,
@@ -153,7 +183,11 @@ namespace 五通道自动测试.Calibration
             Button btnDownDacLow,
             Label lblDacLow,
             Button read2,
-            Button write2)
+            Button write2,
+            TextBox txtCalXtalHigh,
+            TextBox txtCalXtalLow,
+            Label lblAddrXtalHigh,
+            Label lblAddrXtalLow)
         {
             _txtCalDacHigh = txtCalDacHigh;
             _txtCalDacLow = txtCalDacLow;
@@ -171,6 +205,11 @@ namespace 五通道自动测试.Calibration
             _lblDacLow = lblDacLow;
             _read2 = read2;
             _write2 = write2;
+
+            _txtCalXtalHigh = txtCalXtalHigh;
+            _txtCalXtalLow = txtCalXtalLow;
+            _lblAddrXtalHigh = lblAddrXtalHigh;
+            _lblAddrXtalLow = lblAddrXtalLow;
 
             // 初始化温度范围下拉框
             InitializeComboBoxTemp();
@@ -230,6 +269,25 @@ namespace 五通道自动测试.Calibration
         }
 
         /// <summary>
+        /// 获取晶振校准地址
+        /// 晶振地址只与温度区间有关，与频点、通道、模式无关
+        /// </summary>
+        /// <param name="high">true 表示高八位地址，false 表示低八位地址</param>
+        /// <returns>EEPROM 地址</returns>
+        public ushort GetXtalAddress(bool high)
+        {
+            int index = _temperatureComboIndex;
+            ushort[] table = high ? XtalHighAddresses : XtalLowAddresses;
+
+            if (index < 0 || index >= table.Length)
+            {
+                return 0;
+            }
+
+            return table[index];
+        }
+
+        /// <summary>
         /// 更新校准控件显示
         /// </summary>
         /// <param name="currentChannel">当前通道</param>
@@ -244,6 +302,12 @@ namespace 五通道自动测试.Calibration
 
             // 存储当前通道号
             _currentChannel = currentChannel;
+
+            // 同步温度区间索引（晶振地址只与温度区间有关）
+            if (_comboBoxtemp != null && _comboBoxtemp.SelectedIndex >= 0)
+            {
+                _temperatureComboIndex = _comboBoxtemp.SelectedIndex;
+            }
 
             string addrDacHighStr = "0x0000";
             string addrDacLowStr = "0x0000";
@@ -358,11 +422,19 @@ namespace 五通道自动测试.Calibration
                 }
             }
 
+            // 晶振校准地址（只与温度区间有关）
+            ushort addrXtalHigh = GetXtalAddress(true);
+            ushort addrXtalLow = GetXtalAddress(false);
+            string addrXtalHighStr = "0x" + addrXtalHigh.ToString("X4");
+            string addrXtalLowStr = "0x" + addrXtalLow.ToString("X4");
+
             // 更新地址显示
             if (_lblAddrDacHigh != null) _lblAddrDacHigh.Text = addrDacHighStr;
             if (_lblAddrDacLow != null) _lblAddrDacLow.Text = addrDacLowStr;
             if (_lblAddrXndHigh != null) _lblAddrXndHigh.Text = addrXndHighStr;
             if (_lblAddrXndLow != null) _lblAddrXndLow.Text = addrXndLowStr;
+            if (_lblAddrXtalHigh != null) _lblAddrXtalHigh.Text = addrXtalHighStr;
+            if (_lblAddrXtalLow != null) _lblAddrXtalLow.Text = addrXtalLowStr;
 
             if (forceUpdate)
             {
@@ -371,12 +443,16 @@ namespace 五通道自动测试.Calibration
                 UpdateTextBoxFromCache(_txtCalDacLow);
                 UpdateTextBoxFromCache(_txtCalXndHigh);
                 UpdateTextBoxFromCache(_txtCalXndLow);
+                UpdateTextBoxFromCache(_txtCalXtalHigh);
+                UpdateTextBoxFromCache(_txtCalXtalLow);
                 
                 // 更新地址缓存
                 _addressCache[_txtCalDacHigh] = addrDacHighStr;
                 _addressCache[_txtCalDacLow] = addrDacLowStr;
                 _addressCache[_txtCalXndHigh] = addrXndHighStr;
                 _addressCache[_txtCalXndLow] = addrXndLowStr;
+                _addressCache[_txtCalXtalHigh] = addrXtalHighStr;
+                _addressCache[_txtCalXtalLow] = addrXtalLowStr;
             }
             else
             {
@@ -385,6 +461,8 @@ namespace 五通道自动测试.Calibration
                 UpdateTextBoxIfAddressChanged(_txtCalDacLow, addrDacLowStr);
                 UpdateTextBoxIfAddressChanged(_txtCalXndHigh, addrXndHighStr);
                 UpdateTextBoxIfAddressChanged(_txtCalXndLow, addrXndLowStr);
+                UpdateTextBoxIfAddressChanged(_txtCalXtalHigh, addrXtalHighStr);
+                UpdateTextBoxIfAddressChanged(_txtCalXtalLow, addrXtalLowStr);
             }
             
             // 更新控件状态
@@ -528,7 +606,17 @@ namespace 五通道自动测试.Calibration
             try
             {
                 ushort address = 0;
-                
+
+                // 晶振校准地址只与温度区间有关，与通道、频点、模式无关
+                if (control == _txtCalXtalHigh)
+                {
+                    return GetXtalAddress(true);
+                }
+                if (control == _txtCalXtalLow)
+                {
+                    return GetXtalAddress(false);
+                }
+
                 if (_channelMode == "CH5")
                 {
                     // 五通道模式：使用现有逻辑
@@ -758,13 +846,23 @@ namespace 五通道自动测试.Calibration
             Control targetControl = null;
             
             // 获取当前所有控件对应的地址
+            ushort addrXtalHigh = GetXtalAddress(true);
+            ushort addrXtalLow = GetXtalAddress(false);
             ushort addrDacHigh = GetCurrentAddressForControl(_txtCalDacHigh);
             ushort addrDacLow = GetCurrentAddressForControl(_txtCalDacLow);
             ushort addrXndHigh = GetCurrentAddressForControl(_txtCalXndHigh);
             ushort addrXndLow = GetCurrentAddressForControl(_txtCalXndLow);
             
-            // 找到匹配的控件
-            if (address == addrDacHigh)
+            // 找到匹配的控件（晶振地址固定，优先匹配）
+            if (addrXtalHigh != 0 && address == addrXtalHigh)
+            {
+                targetControl = _txtCalXtalHigh;
+            }
+            else if (addrXtalLow != 0 && address == addrXtalLow)
+            {
+                targetControl = _txtCalXtalLow;
+            }
+            else if (address == addrDacHigh)
             {
                 targetControl = _txtCalDacHigh;
             }

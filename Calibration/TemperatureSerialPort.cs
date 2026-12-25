@@ -75,6 +75,17 @@ namespace 五通道自动测试.Calibration
         public event Action<ushort, byte>? EepromDataReceived;
 
         /// <summary>
+        /// 批量读取模式开关
+        /// 开启后抑制逐条收发日志与 EepromDataReceived 事件，避免上千次连续读取时界面卡死
+        /// </summary>
+        public bool BatchReadMode { get; set; }
+
+        /// <summary>
+        /// 串口是否已打开
+        /// </summary>
+        public bool IsOpen => _serialPort != null && _serialPort.IsOpen;
+
+        /// <summary>
         /// 初始化温度串口管理器
         /// </summary>
         public TemperatureSerialPort()
@@ -236,7 +247,11 @@ namespace 五通道自动测试.Calibration
 
             // 日志放在分发之前，保证日志顺序与实际时序一致
             // 接收线程不做UI同步调用，避免与等待应答的UI线程互锁
-            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 收到协议帧: {BitConverter.ToString(frame).Replace("-", " ")}");
+            // 批量读取模式下抑制逐帧日志，避免上千帧把日志框刷爆
+            if (!BatchReadMode)
+            {
+                LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 收到协议帧: {BitConverter.ToString(frame).Replace("-", " ")}");
+            }
 
             switch (cmd)
             {
@@ -441,7 +456,10 @@ namespace 五通道自动测试.Calibration
                 }
             }
 
-            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 发送EEPROM读命令: {BitConverter.ToString(readCommand).Replace("-", " ")}");
+            if (!BatchReadMode)
+            {
+                LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 发送EEPROM读命令: {BitConverter.ToString(readCommand).Replace("-", " ")}");
+            }
 
             // 3. 等待应答（不持有任何锁，避免与接收线程互锁）
             if (!pending.Completed.Wait(RESPONSE_TIMEOUT_MS))
@@ -451,10 +469,16 @@ namespace 五通道自动测试.Calibration
                 return null;
             }
 
-            LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 读取EEPROM成功: 地址0x{address:X4}, 值0x{pending.Value:X2}");
+            if (!BatchReadMode)
+            {
+                LogMessage?.Invoke($"[{DateTime.Now:HH:mm:ss}] 读取EEPROM成功: 地址0x{address:X4}, 值0x{pending.Value:X2}");
+            }
 
-            // 触发EEPROM数据接收事件
-            EepromDataReceived?.Invoke(address, pending.Value);
+            // 触发EEPROM数据接收事件（批量读取模式下不回写UI）
+            if (!BatchReadMode)
+            {
+                EepromDataReceived?.Invoke(address, pending.Value);
+            }
 
             return pending.Value;
         }

@@ -16,6 +16,21 @@ namespace 五通道自动测试.Calibration
         public TemperatureSerialPort TemperatureSerialPort => _temperatureSerialPort;
 
         /// <summary>
+        /// 批量读取模式开关
+        /// 开启后串口层不再逐条打日志、不再回抛数据接收事件
+        /// </summary>
+        public bool BatchReadMode
+        {
+            get => _temperatureSerialPort.BatchReadMode;
+            set => _temperatureSerialPort.BatchReadMode = value;
+        }
+
+        /// <summary>
+        /// 串口是否已打开
+        /// </summary>
+        public bool IsPortOpen => _temperatureSerialPort.IsOpen;
+
+        /// <summary>
         /// 构造函数
         /// </summary>
         /// <param name="temperatureUpdatedCallback">温度更新回调</param>

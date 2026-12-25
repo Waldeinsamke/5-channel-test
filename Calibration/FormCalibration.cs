@@ -676,6 +676,9 @@ namespace 五通道自动测试.Calibration
             // 绑定全部读取按钮事件
             AllRead.Click += AllRead_Click;
 
+            // 绑定全表读取按钮事件
+            btnFullTableRead.Click += btnFullTableRead_Click;
+
             // 绑定自动更新复选框事件
             checkBoxAuto.CheckedChanged += checkBoxAuto_CheckedChanged;
 
@@ -1420,6 +1423,112 @@ namespace 五通道自动测试.Calibration
                     }));
                 }
             });
+        }
+
+        /// <summary>
+        /// 全表读取按钮点击事件
+        /// 遍历 EEPROM_A208B.xlsx 表内全部地址，读取校准值并写入桌面副本文件
+        /// 读取过程不依赖当前频率/通道/温度下拉选择，直接按表内地址直读 EEPROM
+        /// </summary>
+        private async void btnFullTableRead_Click(object sender, EventArgs e)
+        {
+            if (!_temperatureSerialPortManager.IsPortOpen)
+            {
+                MessageBox.Show("请先打开温度串口。", "提示",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string sourcePath = EepromFullTableReader.LocateSourceFile();
+            if (string.IsNullOrEmpty(sourcePath))
+            {
+                MessageBox.Show($"未找到 {EepromFullTableReader.SourceFileName}，请确认文件已随程序发布。", "错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            DialogResult confirm = MessageBox.Show(
+                "即将遍历全表所有温度、所有通道、所有频点读取校准值，" +
+                "结果写入桌面新文件，原文件不改动。\n\n是否开始？",
+                "全表读取", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes)
+            {
+                return;
+            }
+
+            DisableButtons();
+            DisableFrequencyAndChannelControls();
+            btnFullTableRead.Enabled = false;
+            UpdateFullTableProgress(0, 0, "全表读取: 准备中...");
+
+            // 批量读取期间关闭逐条日志与数据回写，避免上千次读取刷爆界面
+            _temperatureSerialPortManager.BatchReadMode = true;
+
+            EepromFullTableReader reader = new EepromFullTableReader();
+
+            try
+            {
+                EepromFullTableRunResult result = await Task.Run(() => reader.Run(
+                    sourcePath,
+                    address => _temperatureSerialPortManager.ReadEEPROM(address),
+                    (done, total, description) =>
+                    {
+                        // 进度节流：每 20 项刷新一次，避免上千次 UI 消息堆积
+                        if (done % 20 == 0 || done == total)
+                        {
+                            UpdateFullTableProgress(done, total, $"全表读取: {done}/{total}");
+                        }
+                    }));
+
+                if (result.Aborted && result.FailedItem != null)
+                {
+                    LogMessage($"全表读取中断于: {result.FailedItem.Describe}");
+                    MessageBox.Show(
+                        $"读取在第 {result.ReadCount + 1} 项中断。\n\n" +
+                        $"失败项: {result.FailedItem.Describe}\n\n" +
+                        $"可能原因: 固件未响应该地址，或 MCU 正在复位。\n" +
+                        $"请排查后重新执行。\n\n" +
+                        $"已读取的 {result.ReadCount} 项已写入:\n{result.OutputPath}",
+                        "全表读取中断", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    LogMessage($"全表读取完成，共读取 {result.ReadCount} 项，输出: {result.OutputPath}");
+                    MessageBox.Show(
+                        $"全表读取完成。\n\n共读取 {result.ReadCount} 项，结果已写入:\n{result.OutputPath}",
+                        "全表读取", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogMessage($"全表读取异常: {ex.Message}");
+                MessageBox.Show($"全表读取失败: {ex.Message}", "错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                _temperatureSerialPortManager.BatchReadMode = false;
+                btnFullTableRead.Enabled = true;
+                EnableButtons();
+                EnableFrequencyAndChannelControls();
+            }
+        }
+
+        /// <summary>
+        /// 更新全表读取进度标签
+        /// </summary>
+        /// <param name="done">已完成数量</param>
+        /// <param name="total">总数</param>
+        /// <param name="text">显示文本</param>
+        private void UpdateFullTableProgress(int done, int total, string text)
+        {
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action<int, int, string>(UpdateFullTableProgress), done, total, text);
+                return;
+            }
+
+            lblFullTableProgress.Text = text;
         }
 
         /// <summary>
@@ -2374,6 +2483,7 @@ namespace 五通道自动测试.Calibration
                 ultraWork.Enabled = false;
                 ultraWork2.Enabled = false;
                 startPhase.Enabled = false;
+                btnFullTableRead.Enabled = false;
             }));
         }
 
@@ -2400,6 +2510,7 @@ namespace 五通道自动测试.Calibration
                 ultraWork.Enabled = true;
                 ultraWork2.Enabled = true;
                 startPhase.Enabled = true;
+                btnFullTableRead.Enabled = true;
             }));
         }
 

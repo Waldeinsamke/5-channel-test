@@ -85,6 +85,8 @@ namespace 五通道自动测试.Calibration
             TempSerialPort = new ComboBox();
             openTempSerialPort = new Button();
             AllRead = new Button();
+            btnFullTableRead = new Button();
+            lblFullTableProgress = new Label();
             startPhase = new Button();
             btnAutoCalibration = new Button();
             ultraWork = new Button();
@@ -848,7 +850,25 @@ namespace 五通道自动测试.Calibration
             AllRead.TabIndex = 11;
             AllRead.Text = "全部读取";
             AllRead.UseVisualStyleBackColor = true;
-            // 
+            //
+            // btnFullTableRead
+            //
+            btnFullTableRead.Location = new Point(360, 543);
+            btnFullTableRead.Name = "btnFullTableRead";
+            btnFullTableRead.Size = new Size(120, 30);
+            btnFullTableRead.TabIndex = 26;
+            btnFullTableRead.Text = "全表读取";
+            btnFullTableRead.UseVisualStyleBackColor = true;
+            //
+            // lblFullTableProgress
+            //
+            lblFullTableProgress.AutoSize = true;
+            lblFullTableProgress.Location = new Point(490, 549);
+            lblFullTableProgress.Name = "lblFullTableProgress";
+            lblFullTableProgress.Size = new Size(101, 20);
+            lblFullTableProgress.TabIndex = 27;
+            lblFullTableProgress.Text = "全表读取: 未开始";
+            //
             // startPhase
             // 
             startPhase.Location = new Point(5, 177);
@@ -1056,6 +1076,8 @@ namespace 五通道自动测试.Calibration
             Controls.Add(chkRFOut);
             Controls.Add(inLoss);
             Controls.Add(label1);
+            Controls.Add(lblFullTableProgress);
+            Controls.Add(btnFullTableRead);
             Controls.Add(gbTempPhase);
             Controls.Add(SwitchPower);
             Controls.Add(modechance);
@@ -1119,6 +1141,8 @@ namespace 五通道自动测试.Calibration
         private ComboBox TempSerialPort;
         private Button openTempSerialPort;
         private Button AllRead;
+        private Button btnFullTableRead;
+        private Label lblFullTableProgress;
         private Button btnUpDacHigh;
         private Button btnDownDacHigh;
         private Button btnUpDacLow;

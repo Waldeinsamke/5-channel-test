@@ -319,6 +319,57 @@ namespace 五通道自动测试.Instruments
         {
             Write(":CALC:MARK1:AOFF");
         }
+
+        /// <summary>
+        /// 开启或关闭N dB Points功能
+        /// </summary>
+        /// <param name="enable">true=开启，false=关闭</param>
+        public void SetNdbPoints(bool enable)
+        {
+            Write(enable ? ":CALC:BWID ON" : ":CALC:BWID OFF");
+        }
+
+        /// <summary>
+        /// 设置N dB值（不改变标记与N dB Points开关状态）
+        /// </summary>
+        /// <param name="ndb">N dB值，3dB带宽使用-3.01，40dB带宽使用-40</param>
+        public void SetNdbValue(double ndb)
+        {
+            Write($":CALC:BWID:NDB {ndb}");
+        }
+
+        /// <summary>
+        /// 读取N dB带宽测量结果
+        /// </summary>
+        /// <returns>带宽值（Hz），读数无效时仪表返回-100</returns>
+        public double ReadNdbBandwidth()
+        {
+            return double.Parse(Query(":CALC:BWID:RES?"));
+        }
+
+        /// <summary>
+        /// 执行N dB带宽测量（3dB带宽）
+        /// 先关闭所有标记并将标记1置于峰值，再开启N dB Points读取带宽结果
+        /// </summary>
+        /// <param name="ndb">N dB值，3dB带宽使用-3.01</param>
+        /// <returns>带宽值（Hz），读数无效时仪表返回-100</returns>
+        public double MeasureNdbBandwidth(double ndb)
+        {
+            // 关闭所有标记，确保选中标记为标记1
+            SetAllMarkOFF();
+
+            // 打开标记1并执行峰值搜索
+            Write(":CALC:MARK1:STAT ON");
+            Write(":CALC:MARK1:MAX:PEAK");
+            Thread.Sleep(200);
+
+            // 开启N dB Points并设置N dB值
+            SetNdbPoints(true);
+            SetNdbValue(ndb);
+            Thread.Sleep(500);
+
+            return ReadNdbBandwidth();
+        }
         
         /// <summary>
         /// 重写Reset方法，在重置后恢复参考电平偏移设置

@@ -140,6 +140,17 @@ namespace 五通道自动测试.Test
                         TestBandwidth = 50.0
                     }
                 },
+                { "3dB带宽测试", new TestItem
+                    {
+                        Name = "3dB带宽测试",
+                        Description = "测量中频输出通带的3dB带宽",
+                        StandardValue = 8.0,
+                        Unit = "MHz",
+                        ComparisonType = ">=",
+                        TestFrequency = 3330.0,
+                        TestBandwidth = 40.0
+                    }
+                },
                 { "邻道抑制测试", new TestItem
                     {
                         Name = "邻道抑制测试",
@@ -224,6 +235,10 @@ namespace 五通道自动测试.Test
                 else if (testItemName == "谐波抑制测试")
                 {
                     await RunHarmonicSuppressionTestAsync(channel, testItem, cancellationToken.Value);
+                }
+                else if (testItemName == "3dB带宽测试")
+                {
+                    await Run3dBBandwidthTestAsync(channel, testItem, cancellationToken.Value);
                 }
                 else if (testItemName == "邻道抑制测试")
                 {
@@ -519,6 +534,111 @@ namespace 五通道自动测试.Test
             LogGenerated?.Invoke(this, $"测试完成：通道{channel} - {testItem.Name}");
         }
         
+        /// <summary>
+        /// 执行3dB带宽测试
+        /// </summary>
+        /// <param name="channel">通道号</param>
+        /// <param name="testItem">测试项</param>
+        /// <param name="cancellationToken">取消令牌</param>
+        private async Task Run3dBBandwidthTestAsync(int channel, TestItem testItem, CancellationToken cancellationToken)
+        {
+            // 1. 重置所有仪表（确保频谱仪回到SA模式，N dB Points仅在SA模式下可用）
+            _instrumentManager.ResetAll();
+
+            // 2. 频谱仪基础设置：中心频率70MHz，Span 40MHz，RBW 1MHz，VBW 50MHz，参考电平15dBm，迹线清空
+            _instrumentManager.SpectrumAnalyzer.SetFrequencySpan(70, 40);
+            _instrumentManager.SpectrumAnalyzer.SetResolutionBandwidth(1000);
+            _instrumentManager.SpectrumAnalyzer.SetVideoBandwidth(50000);
+            _instrumentManager.SpectrumAnalyzer.SetReferenceLevel(15);
+            _instrumentManager.SpectrumAnalyzer.SetMaxHold(false);
+            LogGenerated?.Invoke(this, "频谱仪已设置：中心频率70MHz，Span 40MHz，RBW 1MHz，VBW 50MHz，参考电平15dBm");
+
+            // 3. 信号源初始化
+            _instrumentManager.SignalGenerator.EnableModulation(false);
+            _instrumentManager.SignalGenerator.SetPulseModulation(false);
+            _instrumentManager.SignalGenerator.EnableOutput(true);
+            LogGenerated?.Invoke(this, "信号源初始化完成，RF输出已开启");
+
+            // 测试频率列表：3330MHz、3350MHz、3370MHz、3390MHz
+            double[] testFrequencies = { 3330.0, 3350.0, 3370.0, 3390.0 };
+
+            foreach (double frequency in testFrequencies)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                LogGenerated?.Invoke(this, $"开始测试频率：{frequency} MHz，通道：{channel}");
+
+                // 4. 工装板：衰减0dB并切换到工作频率
+                _instrumentManager.SendAttenuationCommand(0);
+                _instrumentManager.SendFrequencyCommand(frequency);
+
+                // 5. 信号源扫频设置：工作频率±20MHz，3000点
+                _instrumentManager.SignalGenerator.SetContinuousSweep(true);
+                _instrumentManager.SignalGenerator.SetFrequencyModeSweep();
+                _instrumentManager.SignalGenerator.SetSweepStartFrequency((frequency - 20) * 1e6);
+                _instrumentManager.SignalGenerator.SetSweepStopFrequency((frequency + 20) * 1e6);
+                _instrumentManager.SignalGenerator.SetSweepPoints(3000);
+
+                double signalPower = -50.0 + CableLossL2;
+                _instrumentManager.SignalGenerator.SetPower(signalPower);
+                LogGenerated?.Invoke(this, $"信号源已设置：扫频{frequency - 20}~{frequency + 20}MHz，3000点，功率{signalPower} dBm");
+
+                // 6. 信号源设置完成后开启MAX HOLD
+                _instrumentManager.SpectrumAnalyzer.SetMaxHold(true);
+
+                // 7. 等待MAX HOLD累积通带形状
+                await Task.Delay(5000, cancellationToken);
+
+                // 8. 执行3dB带宽测量
+                double bandwidthHz = _instrumentManager.SpectrumAnalyzer.MeasureNdbBandwidth(-3.01);
+
+                // 9. 将N dB值改为-40，等待2s后读取40dB带宽（标记与N dB Points保持不动）
+                _instrumentManager.SpectrumAnalyzer.SetNdbValue(-40);
+                await Task.Delay(2000, cancellationToken);
+                double bandwidth40dBHz = _instrumentManager.SpectrumAnalyzer.ReadNdbBandwidth();
+
+                // 10. 收尾：关闭N dB Points、标记、MAX HOLD并停止扫频
+                _instrumentManager.SpectrumAnalyzer.SetNdbPoints(false);
+                _instrumentManager.SpectrumAnalyzer.SetAllMarkOFF();
+                _instrumentManager.SpectrumAnalyzer.SetMaxHold(false);
+                _instrumentManager.SignalGenerator.SetContinuousSweep(false);
+
+                // 11. 两次测量结果分别打印
+                if (bandwidthHz > 0)
+                {
+                    LogGenerated?.Invoke(this, $"3dB带宽：{bandwidthHz / 1e6:F2} MHz");
+                }
+                else
+                {
+                    LogGenerated?.Invoke(this, $"3dB带宽测量无效（读数{bandwidthHz}），频率{frequency} MHz，本次不记录结果");
+                }
+
+                if (bandwidth40dBHz > 0)
+                {
+                    LogGenerated?.Invoke(this, $"40dB带宽：{bandwidth40dBHz / 1e6:F2} MHz");
+                }
+                else
+                {
+                    LogGenerated?.Invoke(this, $"40dB带宽测量无效（读数{bandwidth40dBHz}），频率{frequency} MHz");
+                }
+
+                // 12. 3dB带宽读数无效（仪表返回-100）时不记录假数据
+                if (bandwidthHz <= 0)
+                {
+                    continue;
+                }
+
+                // 记录测试结果（按≥8MHz判定）
+                RecordTestResult(channel, testItem, bandwidthHz / 1e6, "MHz", $"工作频率{frequency}MHz");
+
+                LogGenerated?.Invoke(this, $"频率{frequency} MHz测试完成");
+            }
+
+            // 关闭信号源RF输出
+            _instrumentManager.SignalGenerator.EnableOutput(false);
+            LogGenerated?.Invoke(this, $"测试完成：通道{channel} - {testItem.Name}");
+        }
+
         /// <summary>
         /// 执行邻道抑制测试
         /// </summary>
@@ -860,6 +980,35 @@ namespace 五通道自动测试.Test
             TestCompleted?.Invoke(this, testResult);
         }
         
+        /// <summary>
+        /// 记录测试结果（带合格判定）
+        /// </summary>
+        /// <param name="channel">通道号</param>
+        /// <param name="testItem">测试项（提供标准值与比较类型）</param>
+        /// <param name="value">测试值</param>
+        /// <param name="unit">单位</param>
+        /// <param name="description">测试条件描述</param>
+        private void RecordTestResult(int channel, TestItem testItem, double value, string unit, string description)
+        {
+            var testResult = new TestResult
+            {
+                Channel = channel,
+                TestItem = $"{testItem.Name} - {description}",
+                Value = value,
+                Unit = unit,
+                IsPass = testItem.IsPass(value),
+                TestTime = DateTime.Now,
+                StandardValue = testItem.StandardValue,
+                ComparisonType = testItem.ComparisonType
+            };
+
+            // 添加到结果列表
+            _testResults.Add(testResult);
+
+            // 触发测试完成事件
+            TestCompleted?.Invoke(this, testResult);
+        }
+
         /// <summary>
         /// 批量执行测试
         /// </summary>

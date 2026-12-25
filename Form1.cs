@@ -707,6 +707,14 @@ namespace 五通道自动测试
         }
 
         /// <summary>
+        /// 3dB带宽测试按钮点击事件
+        /// </summary>
+        private async void btn3dBBandwidthTest_Click(object sender, EventArgs e)
+        {
+            await RunTestAsync("3dB带宽测试");
+        }
+
+        /// <summary>
         /// 邻道抑制测试按钮点击事件
         /// </summary>
         private async void btnAdjacentChannelSuppressionTest_Click(object sender, EventArgs e)

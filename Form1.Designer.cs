@@ -38,6 +38,7 @@ namespace 五通道自动测试
         private Button btnGainFlatnessTest;
         private Button btnImageRejectionTest;
         private Button btnHarmonicSuppressionTest;
+        private Button btn3dBBandwidthTest;
         private Button btnAdjacentChannelSuppressionTest;
         private Button btnPortVSWRInputTest;
         private GroupBox gbChannels;
@@ -110,6 +111,7 @@ namespace 五通道自动测试
             btnGainFlatnessTest = new Button();
             btnImageRejectionTest = new Button();
             btnHarmonicSuppressionTest = new Button();
+            btn3dBBandwidthTest = new Button();
             btnAdjacentChannelSuppressionTest = new Button();
             btnPortVSWRInputTest = new Button();
             gbChannels = new GroupBox();
@@ -428,6 +430,7 @@ namespace 五通道自动测试
             gbTestItems.Controls.Add(btnGainFlatnessTest);
             gbTestItems.Controls.Add(btnImageRejectionTest);
             gbTestItems.Controls.Add(btnHarmonicSuppressionTest);
+            gbTestItems.Controls.Add(btn3dBBandwidthTest);
             gbTestItems.Controls.Add(btnAdjacentChannelSuppressionTest);
             gbTestItems.Controls.Add(btnPortVSWRInputTest);
             gbTestItems.Location = new Point(225, 189);
@@ -493,6 +496,17 @@ namespace 五通道自动测试
             btnHarmonicSuppressionTest.Text = "谐波抑制";
             btnHarmonicSuppressionTest.UseVisualStyleBackColor = true;
             btnHarmonicSuppressionTest.Click += btnHarmonicSuppressionTest_Click;
+            //
+            // btn3dBBandwidthTest
+            //
+            btn3dBBandwidthTest.Location = new Point(578, 28);
+            btn3dBBandwidthTest.Margin = new Padding(4);
+            btn3dBBandwidthTest.Name = "btn3dBBandwidthTest";
+            btn3dBBandwidthTest.Size = new Size(132, 38);
+            btn3dBBandwidthTest.TabIndex = 7;
+            btn3dBBandwidthTest.Text = "3dB带宽";
+            btn3dBBandwidthTest.UseVisualStyleBackColor = true;
+            btn3dBBandwidthTest.Click += btn3dBBandwidthTest_Click;
             // 
             // btnAdjacentChannelSuppressionTest
             // 

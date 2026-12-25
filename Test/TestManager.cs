@@ -559,6 +559,16 @@ namespace 五通道自动测试.Test
             _instrumentManager.SignalGenerator.EnableOutput(true);
             LogGenerated?.Invoke(this, "信号源初始化完成，RF输出已开启");
 
+            // 40dB带宽判定用测试项（标准值20MHz，≤判定）
+            var testItem40dB = new TestItem
+            {
+                Name = testItem.Name,
+                Description = "测量中频输出通带的40dB带宽",
+                StandardValue = 20.0,
+                Unit = "MHz",
+                ComparisonType = "<="
+            };
+
             // 测试频率列表：3330MHz、3350MHz、3370MHz、3390MHz
             double[] testFrequencies = { 3330.0, 3350.0, 3370.0, 3390.0 };
 
@@ -622,14 +632,17 @@ namespace 五通道自动测试.Test
                     LogGenerated?.Invoke(this, $"40dB带宽测量无效（读数{bandwidth40dBHz}），频率{frequency} MHz");
                 }
 
-                // 12. 3dB带宽读数无效（仪表返回-100）时不记录假数据
-                if (bandwidthHz <= 0)
+                // 12. 记录3dB带宽结果（按≥8MHz判定），读数无效时不记录假数据
+                if (bandwidthHz > 0)
                 {
-                    continue;
+                    RecordTestResult(channel, testItem, bandwidthHz / 1e6, "MHz", $"工作频率{frequency}MHz");
                 }
 
-                // 记录测试结果（按≥8MHz判定）
-                RecordTestResult(channel, testItem, bandwidthHz / 1e6, "MHz", $"工作频率{frequency}MHz");
+                // 13. 记录40dB带宽结果（按≤20MHz判定），读数无效时不记录假数据
+                if (bandwidth40dBHz > 0)
+                {
+                    RecordTestResult(channel, testItem40dB, bandwidth40dBHz / 1e6, "MHz", $"40dB带宽 工作频率{frequency}MHz");
+                }
 
                 LogGenerated?.Invoke(this, $"频率{frequency} MHz测试完成");
             }

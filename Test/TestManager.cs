@@ -107,17 +107,6 @@ namespace 五通道自动测试.Test
                         TestBandwidth = 10.0
                     }
                 },
-                { "带外抑制测试", new TestItem
-                    {
-                        Name = "带外抑制测试",
-                        Description = "测量通道对工作频率带外信号的抑制能力",
-                        StandardValue = 0.0,
-                        Unit = "dB",
-                        ComparisonType = "",
-                        TestFrequency = 3330.0,
-                        TestBandwidth = 70.0
-                    }
-                },
                 { "带内增益波动测试", new TestItem
                     {
                         Name = "带内增益波动测试",
@@ -172,17 +161,6 @@ namespace 五通道自动测试.Test
                         TestFrequency = 3330.0,
                         TestBandwidth = 10.0
                     }
-                },
-                { "校准开关隔离度测试", new TestItem
-                    {
-                        Name = "校准开关隔离度测试",
-                        Description = "测量校准开关的隔离度指标",
-                        StandardValue = 0.0,
-                        Unit = "dB",
-                        ComparisonType = "",
-                        TestFrequency = 3330.0,
-                        TestBandwidth = 50.0
-                    }
                 }
             };
         }
@@ -235,10 +213,6 @@ namespace 五通道自动测试.Test
                 {
                     await RunChannelGainTestAsync(channel, testItem, cancellationToken.Value);
                 }
-                else if (testItemName == "带外抑制测试")
-                {
-                    await RunOutOfBandRejectionTestAsync(channel, testItem, cancellationToken.Value);
-                }
                 else if (testItemName == "带内增益波动测试")
                 {
                     await RunGainFlatnessTestAsync(channel, testItem, cancellationToken.Value);
@@ -258,10 +232,6 @@ namespace 五通道自动测试.Test
                 else if (testItemName == "端口驻波测试（输入）")
                 {
                     await RunPortVSWRInputTestAsync(channel, testItem, cancellationToken.Value);
-                }
-                else if (testItemName == "校准开关隔离度测试")
-                {
-                    await RunCalibrationSwitchIsolationTestAsync(channel, testItem, cancellationToken.Value);
                 }
                 else
                 {
@@ -460,7 +430,7 @@ namespace 五通道自动测试.Test
                 
                 // 发送工装板频率切换命令
                 _instrumentManager.SendFrequencyCommand(workFreq);
-                await Task.Delay(500, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
                 
                 // 峰值搜索，读取A值
                 double A = _instrumentManager.SpectrumAnalyzer.MeasureMarkerPeak();
@@ -468,7 +438,7 @@ namespace 五通道自动测试.Test
                 
                 // 切换到镜像频率
                 _instrumentManager.SignalGenerator.SetFrequency(mirrorFreq);
-                await Task.Delay(500, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
                 
                 // 读取当前mark值，数值B
                 double B = _instrumentManager.SpectrumAnalyzer.ReadCurrentMarkerValue();
@@ -589,27 +559,40 @@ namespace 五通道自动测试.Test
                 
                 // 5. 发送工装板频率切换命令
                 _instrumentManager.SendFrequencyCommand(frequency);
-                await Task.Delay(500, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
 
-                // 6. 频谱仪执行峰值搜索                
+                // 6. 频谱仪执行峰值搜索，建立delta参考点
                 _instrumentManager.SpectrumAnalyzer.MeasureMarkerPeak();
-                await Task.Delay(500, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
 
                 // 7. 读取-15MHz偏移的mark值
                 _instrumentManager.SignalGenerator.SetFrequency(frequency - 15);
                 _instrumentManager.SignalGenerator.SetPower(-30+ CableLossL2);
+                await Task.Delay(1000, cancellationToken);
                 _instrumentManager.SpectrumAnalyzer.ReadDeltaValue(-15);
-                await Task.Delay(500, cancellationToken);
-                
+                await Task.Delay(1000, cancellationToken);
+
                 double deltaleft = _instrumentManager.SpectrumAnalyzer.ReadMarkerValue();
                 LogGenerated?.Invoke(this, $"delta(-15MHz)值：{deltaleft:F2} dB");
-                
+
+                // 8. 读取+15MHz偏移的mark值（保持delta参考点不变，仅移动标记偏移）
+                _instrumentManager.SignalGenerator.SetFrequency(frequency + 15);
+                _instrumentManager.SignalGenerator.SetPower(-30+ CableLossL2);
+                await Task.Delay(1000, cancellationToken);
+                _instrumentManager.SpectrumAnalyzer.SetDeltaOffset(15);
+                await Task.Delay(1000, cancellationToken);
+
+                double deltaright = _instrumentManager.SpectrumAnalyzer.ReadMarkerValue();
+
+                // 9. 取两侧最差值（抑制最差即数值较大、负得较少的一侧）
+                double worstDelta = Math.Max(deltaleft, deltaright);
+
                 // 记录测试结果（加20dB）
-                RecordTestResult(channel, testItem.Name, deltaleft - 20, "dB", $"工作频率{frequency}MHz");
-                
+                RecordTestResult(channel, testItem.Name, worstDelta - 20, "dB", $"工作频率{frequency}MHz");
+
                 LogGenerated?.Invoke(this, $"频率{frequency} MHz测试完成");
-                
-                // 8. 关闭所有标记
+
+                // 10. 关闭所有标记
                 _instrumentManager.SpectrumAnalyzer.SetAllMarkOFF();
             }
             

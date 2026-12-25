@@ -64,13 +64,23 @@ namespace 五通道自动测试.Instruments
         };
         
         /// <summary>
-        /// 衰减到HEX命令的映射字典
+        /// 衰减到HEX命令的映射字典（A208）
+        /// 帧格式：EB 97 14 01 <档位序号> <校验位>
+        /// 校验位 = 帧内前面所有字节累加和取低8位，即 0x97 + 档位序号
+        /// 档位序号 = 标称衰减量 ÷ 4 四舍五入
         /// </summary>
         private readonly Dictionary<int, byte[]> _attenuationCommands = new()
         {
-            { 0,  new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x0F, 0xA6 } },  // 衰减0
-            { 10, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x0C, 0xA3 } },  // 衰减10
-            { 36, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x00, 0x97 } }   // 衰减36
+            { 0,  new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x00, 0x97 } },  // 衰减0
+            { 3,  new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x01, 0x98 } },  // 衰减3
+            { 9,  new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x02, 0x99 } },  // 衰减9
+            { 12, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x03, 0x9A } },  // 衰减12
+            { 15, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x04, 0x9B } },  // 衰减15
+            { 21, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x05, 0x9C } },  // 衰减21
+            { 24, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x06, 0x9D } },  // 衰减24
+            { 27, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x07, 0x9E } },  // 衰减27
+            { 33, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x08, 0x9F } },  // 衰减33
+            { 36, new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x09, 0xA0 } }   // 衰减36
         };
         
         /// <summary>
@@ -136,40 +146,12 @@ namespace 五通道自动测试.Instruments
 
         /// <summary>
         /// 发送工装板初始化衰减指令序列（打开/接管工装板串口时调用）
-        /// 步骤1：发送 EB 97 14 01 0F A6（衰减0）
-        /// 步骤2：间隔 100ms 后发送 EB 97 14 01 00 97（适配 A208 模块，衰减0db）
+        /// A208适配：原第一条 EB 97 14 01 0F A6 在 A208 下为 36dB 衰减，已移除
+        /// 当前仅发送衰减0dB指令，统一走 _attenuationCommands 字典
         /// </summary>
         private void SendInitialAttenuationSequence()
         {
-            // 第一条指令：EB 97 14 01 0F A6（衰减0）
             SendAttenuationCommand(0);
-
-            // 两条指令之间留出间隔，确保工装板已处理完第一条
-            System.Threading.Thread.Sleep(100);
-
-            // 第二条指令：EB 97 14 01 00 97（适配 A208 模块，衰减0db）
-            SendA208AttenuationZeroCommand();
-        }
-
-        /// <summary>
-        /// 发送适配 A208 模块的衰减0db指令：EB 97 14 01 00 97
-        /// </summary>
-        /// <returns>是否发送成功</returns>
-        private bool SendA208AttenuationZeroCommand()
-        {
-            if (ToolingBoard == null)
-            {
-                Console.WriteLine("[ERROR] 工装板未连接，无法发送 A208 衰减0db指令");
-                return false;
-            }
-
-            // 协议帧：EB 97 14 01 00 97 —— 适配 A208 模块，衰减0db
-            byte[] command = new byte[] { 0xEB, 0x97, 0x14, 0x01, 0x00, 0x97 };
-            string hexString = BitConverter.ToString(command).Replace("-", " ");
-            Console.WriteLine($"[INFO] 发送 A208 衰减0db指令 -> {hexString}");
-            bool result = ToolingBoard.SendFrame(command);
-            Console.WriteLine($"[INFO] 发送结果: {(result ? "成功" : "失败")}");
-            return result;
         }
         
         /// <summary>

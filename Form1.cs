@@ -683,14 +683,6 @@ namespace 五通道自动测试
         }
 
         /// <summary>
-        /// 带外抑制测试按钮点击事件
-        /// </summary>
-        private async void btnOutOfBandRejectionTest_Click(object sender, EventArgs e)
-        {
-            await RunTestAsync("带外抑制测试");
-        }
-
-        /// <summary>
         /// 带内增益波动测试按钮点击事件
         /// </summary>
         private async void btnGainFlatnessTest_Click(object sender, EventArgs e)
@@ -730,14 +722,6 @@ namespace 五通道自动测试
             MessageBox.Show("请先完成网络分析仪校准，然后连接好测试线缆。\n\n校准完成后点击确定开始测试。",
                 "端口驻波测试", MessageBoxButtons.OKCancel);
             await RunTestAsync("端口驻波测试（输入）");
-        }
-
-        /// <summary>
-        /// 校准开关隔离度测试按钮点击事件
-        /// </summary>
-        private async void btnCalibrationSwitchIsolationTest_Click(object sender, EventArgs e)
-        {
-            await RunTestAsync("校准开关隔离度测试");
         }
 
         /// <summary>

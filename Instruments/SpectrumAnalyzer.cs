@@ -142,7 +142,7 @@ namespace 五通道自动测试.Instruments
         public double ReadCurrentMarkerValue()
         {
             Write(":CALC:MARK1:STAT ON");
-            Thread.Sleep(100);
+            Thread.Sleep(1000);
             return double.Parse(Query(":CALC:MARK1:Y?"));
         }
         
@@ -163,6 +163,26 @@ namespace 五通道自动测试.Instruments
             // 再次确认标记位置
             Write($":CALC:MARK1:X {markerFreq} MHz");
             
+            return double.Parse(Query(":CALC:MARK1:Y?"));
+        }
+
+        /// <summary>
+        /// 仅移动DELTA标记的偏移位置并读取差值（不重新开启DELTA模式）
+        /// 用于同一参考点下测量另一侧偏移，避免参考点被重新锚定
+        /// </summary>
+        /// <param name="markerFreq">标记频率（MHz）</param>
+        /// <returns>与参考点的差值（dB）</returns>
+        public double SetDeltaOffset(double markerFreq)
+        {
+            // 移动delta标记到指定偏移位置
+            Write($":CALC:MARK1:X {markerFreq} MHz");
+
+            // 等待标记切换完成
+            Thread.Sleep(500);
+
+            // 再次确认标记位置
+            Write($":CALC:MARK1:X {markerFreq} MHz");
+
             return double.Parse(Query(":CALC:MARK1:Y?"));
         }
 

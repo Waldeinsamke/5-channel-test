@@ -35,13 +35,11 @@ namespace 五通道自动测试
         private GroupBox gbTestItems;
         private Button btnDynamicRangeTest;
         private Button btnChannelGainTest;
-        private Button btnOutOfBandRejectionTest;
         private Button btnGainFlatnessTest;
         private Button btnImageRejectionTest;
         private Button btnHarmonicSuppressionTest;
         private Button btnAdjacentChannelSuppressionTest;
         private Button btnPortVSWRInputTest;
-        private Button btnCalibrationSwitchIsolationTest;
         private GroupBox gbChannels;
         private RadioButton cbChannel5;
         private RadioButton cbChannel4;
@@ -109,13 +107,11 @@ namespace 五通道自动测试
             gbTestItems = new GroupBox();
             btnDynamicRangeTest = new Button();
             btnChannelGainTest = new Button();
-            btnOutOfBandRejectionTest = new Button();
             btnGainFlatnessTest = new Button();
             btnImageRejectionTest = new Button();
             btnHarmonicSuppressionTest = new Button();
             btnAdjacentChannelSuppressionTest = new Button();
             btnPortVSWRInputTest = new Button();
-            btnCalibrationSwitchIsolationTest = new Button();
             gbChannels = new GroupBox();
             cbChannel8 = new RadioButton();
             cbChannel7 = new RadioButton();
@@ -429,13 +425,11 @@ namespace 五通道自动测试
             // 
             gbTestItems.Controls.Add(btnDynamicRangeTest);
             gbTestItems.Controls.Add(btnChannelGainTest);
-            gbTestItems.Controls.Add(btnOutOfBandRejectionTest);
             gbTestItems.Controls.Add(btnGainFlatnessTest);
             gbTestItems.Controls.Add(btnImageRejectionTest);
             gbTestItems.Controls.Add(btnHarmonicSuppressionTest);
             gbTestItems.Controls.Add(btnAdjacentChannelSuppressionTest);
             gbTestItems.Controls.Add(btnPortVSWRInputTest);
-            gbTestItems.Controls.Add(btnCalibrationSwitchIsolationTest);
             gbTestItems.Location = new Point(225, 189);
             gbTestItems.Margin = new Padding(4);
             gbTestItems.Name = "gbTestItems";
@@ -458,7 +452,7 @@ namespace 五通道自动测试
             // 
             // btnChannelGainTest
             // 
-            btnChannelGainTest.Location = new Point(18, 89);
+            btnChannelGainTest.Location = new Point(18, 92);
             btnChannelGainTest.Margin = new Padding(4);
             btnChannelGainTest.Name = "btnChannelGainTest";
             btnChannelGainTest.Size = new Size(132, 38);
@@ -467,46 +461,35 @@ namespace 五通道自动测试
             btnChannelGainTest.UseVisualStyleBackColor = true;
             btnChannelGainTest.Click += btnChannelGainTest_Click;
             // 
-            // btnOutOfBandRejectionTest
-            // 
-            btnOutOfBandRejectionTest.Location = new Point(158, 28);
-            btnOutOfBandRejectionTest.Margin = new Padding(4);
-            btnOutOfBandRejectionTest.Name = "btnOutOfBandRejectionTest";
-            btnOutOfBandRejectionTest.Size = new Size(132, 38);
-            btnOutOfBandRejectionTest.TabIndex = 2;
-            btnOutOfBandRejectionTest.Text = "带外抑制";
-            btnOutOfBandRejectionTest.UseVisualStyleBackColor = true;
-            btnOutOfBandRejectionTest.Click += btnOutOfBandRejectionTest_Click;
-            // 
             // btnGainFlatnessTest
             // 
-            btnGainFlatnessTest.Location = new Point(298, 28);
+            btnGainFlatnessTest.Location = new Point(158, 28);
             btnGainFlatnessTest.Margin = new Padding(4);
             btnGainFlatnessTest.Name = "btnGainFlatnessTest";
             btnGainFlatnessTest.Size = new Size(132, 38);
-            btnGainFlatnessTest.TabIndex = 3;
+            btnGainFlatnessTest.TabIndex = 2;
             btnGainFlatnessTest.Text = "带内增益波动";
             btnGainFlatnessTest.UseVisualStyleBackColor = true;
             btnGainFlatnessTest.Click += btnGainFlatnessTest_Click;
             // 
             // btnImageRejectionTest
             // 
-            btnImageRejectionTest.Location = new Point(438, 28);
+            btnImageRejectionTest.Location = new Point(298, 28);
             btnImageRejectionTest.Margin = new Padding(4);
             btnImageRejectionTest.Name = "btnImageRejectionTest";
             btnImageRejectionTest.Size = new Size(132, 38);
-            btnImageRejectionTest.TabIndex = 4;
+            btnImageRejectionTest.TabIndex = 3;
             btnImageRejectionTest.Text = "镜像抑制";
             btnImageRejectionTest.UseVisualStyleBackColor = true;
             btnImageRejectionTest.Click += btnImageRejectionTest_Click;
             // 
             // btnHarmonicSuppressionTest
             // 
-            btnHarmonicSuppressionTest.Location = new Point(578, 28);
+            btnHarmonicSuppressionTest.Location = new Point(438, 28);
             btnHarmonicSuppressionTest.Margin = new Padding(4);
             btnHarmonicSuppressionTest.Name = "btnHarmonicSuppressionTest";
             btnHarmonicSuppressionTest.Size = new Size(132, 38);
-            btnHarmonicSuppressionTest.TabIndex = 5;
+            btnHarmonicSuppressionTest.TabIndex = 4;
             btnHarmonicSuppressionTest.Text = "谐波抑制";
             btnHarmonicSuppressionTest.UseVisualStyleBackColor = true;
             btnHarmonicSuppressionTest.Click += btnHarmonicSuppressionTest_Click;
@@ -517,32 +500,21 @@ namespace 五通道自动测试
             btnAdjacentChannelSuppressionTest.Margin = new Padding(4);
             btnAdjacentChannelSuppressionTest.Name = "btnAdjacentChannelSuppressionTest";
             btnAdjacentChannelSuppressionTest.Size = new Size(132, 38);
-            btnAdjacentChannelSuppressionTest.TabIndex = 6;
+            btnAdjacentChannelSuppressionTest.TabIndex = 5;
             btnAdjacentChannelSuppressionTest.Text = "邻道抑制";
             btnAdjacentChannelSuppressionTest.UseVisualStyleBackColor = true;
             btnAdjacentChannelSuppressionTest.Click += btnAdjacentChannelSuppressionTest_Click;
             // 
             // btnPortVSWRInputTest
             // 
-            btnPortVSWRInputTest.Location = new Point(438, 92);
+            btnPortVSWRInputTest.Location = new Point(298, 92);
             btnPortVSWRInputTest.Margin = new Padding(4);
             btnPortVSWRInputTest.Name = "btnPortVSWRInputTest";
             btnPortVSWRInputTest.Size = new Size(132, 38);
-            btnPortVSWRInputTest.TabIndex = 7;
+            btnPortVSWRInputTest.TabIndex = 6;
             btnPortVSWRInputTest.Text = "端口驻波";
             btnPortVSWRInputTest.UseVisualStyleBackColor = true;
             btnPortVSWRInputTest.Click += btnPortVSWRInputTest_Click;
-            // 
-            // btnCalibrationSwitchIsolationTest
-            // 
-            btnCalibrationSwitchIsolationTest.Location = new Point(298, 92);
-            btnCalibrationSwitchIsolationTest.Margin = new Padding(4);
-            btnCalibrationSwitchIsolationTest.Name = "btnCalibrationSwitchIsolationTest";
-            btnCalibrationSwitchIsolationTest.Size = new Size(132, 38);
-            btnCalibrationSwitchIsolationTest.TabIndex = 8;
-            btnCalibrationSwitchIsolationTest.Text = "校准开关隔离度";
-            btnCalibrationSwitchIsolationTest.UseVisualStyleBackColor = true;
-            btnCalibrationSwitchIsolationTest.Click += btnCalibrationSwitchIsolationTest_Click;
             // 
             // gbChannels
             // 

@@ -213,13 +213,6 @@ namespace 五通道自动测试
             return await SendCommandWithAck(0x13, value);
         }
 
-        // 发送衰减控制命令（带响应确认）
-        public async Task<bool> SetAttenuationWithAck(byte attenuationCode)
-        {
-            byte[] value = new byte[] { attenuationCode };
-            return await SendCommandWithAck(0x14, value);
-        }
-        
         // 发送FXJZ拉高命令（开启校准开关）
         public bool SetCalibrationSwitchHigh()
         {

@@ -136,6 +136,20 @@ namespace 五通道自动测试.Instruments
         }
         
         /// <summary>
+        /// 打开标记1并执行一次性峰值搜索（不启用连续峰值跟踪）
+        /// 标记定位到当前迹线峰值后不再随扫描移动，便于随即锚定差值参考点
+        /// </summary>
+        /// <returns>标记1的功率值（dBm）</returns>
+        public double MeasureMarkerPeakOnce()
+        {
+            Write(":CALC:MARK1:STAT ON");
+            // 一次性峰值搜索：仅把标记1放到当前迹线峰值，不开启连续峰值跟踪
+            Write(":CALC:MARK1:MAX");
+            Thread.Sleep(200);
+            return double.Parse(Query(":CALC:MARK1:Y?"));
+        }
+
+        /// <summary>
         /// 读取当前标记点的功率值（不执行峰值搜索）
         /// </summary>
         /// <returns>标记点的功率值（dBm）</returns>

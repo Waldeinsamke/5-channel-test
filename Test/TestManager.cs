@@ -694,21 +694,24 @@ namespace 五通道自动测试.Test
                 _instrumentManager.SendFrequencyCommand(frequency);
                 await Task.Delay(1000, cancellationToken);
 
-                // 6. 频谱仪执行峰值搜索，建立delta参考点
-                _instrumentManager.SpectrumAnalyzer.MeasureMarkerPeak();
+                // 6. 频谱仪执行一次性峰值搜索，将标记1放到主信号峰值（不开启连续跟踪）
+                _instrumentManager.SpectrumAnalyzer.MeasureMarkerPeakOnce();
                 await Task.Delay(1000, cancellationToken);
 
-                // 7. 读取-15MHz偏移的mark值
+                // 7. 主信号仍在迹线上时立即开启delta标记，锚定参考点
+                _instrumentManager.SpectrumAnalyzer.SetDeltaValue();
+
+                // 8. 读取-15MHz偏移的mark值（仅移动delta标记偏移，不重新锚定参考点）
                 _instrumentManager.SignalGenerator.SetFrequency(frequency - 15);
                 _instrumentManager.SignalGenerator.SetPower(-30+ CableLossL2);
                 await Task.Delay(1000, cancellationToken);
-                _instrumentManager.SpectrumAnalyzer.ReadDeltaValue(-15);
+                _instrumentManager.SpectrumAnalyzer.SetDeltaOffset(-15);
                 await Task.Delay(1000, cancellationToken);
 
                 double deltaleft = _instrumentManager.SpectrumAnalyzer.ReadMarkerValue();
                 LogGenerated?.Invoke(this, $"delta(-15MHz)值：{deltaleft:F2} dB");
 
-                // 8. 读取+15MHz偏移的mark值（保持delta参考点不变，仅移动标记偏移）
+                // 9. 读取+15MHz偏移的mark值（保持delta参考点不变，仅移动标记偏移）
                 _instrumentManager.SignalGenerator.SetFrequency(frequency + 15);
                 _instrumentManager.SignalGenerator.SetPower(-30+ CableLossL2);
                 await Task.Delay(1000, cancellationToken);
@@ -717,7 +720,7 @@ namespace 五通道自动测试.Test
 
                 double deltaright = _instrumentManager.SpectrumAnalyzer.ReadMarkerValue();
 
-                // 9. 取两侧最差值（抑制最差即数值较大、负得较少的一侧）
+                // 10. 取两侧最差值（抑制最差即数值较大、负得较少的一侧）
                 double worstDelta = Math.Max(deltaleft, deltaright);
 
                 // 记录测试结果（加20dB）
@@ -725,7 +728,7 @@ namespace 五通道自动测试.Test
 
                 LogGenerated?.Invoke(this, $"频率{frequency} MHz测试完成");
 
-                // 10. 关闭所有标记
+                // 11. 关闭所有标记
                 _instrumentManager.SpectrumAnalyzer.SetAllMarkOFF();
             }
             
